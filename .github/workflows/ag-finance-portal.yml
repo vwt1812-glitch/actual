@@ -1,0 +1,36 @@
+name: AG finance portal tests
+on:
+  push:
+    branches: [puh/ag-finance-automation]
+    paths:
+      [
+        contrib/ag-finance-portal/**,
+        contrib/ag-budget-reporting/**,
+        .github/workflows/ag-finance-portal.yml,
+      ]
+  pull_request:
+    paths:
+      [
+        contrib/ag-finance-portal/**,
+        contrib/ag-budget-reporting/**,
+        .github/workflows/ag-finance-portal.yml,
+      ]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+          cache: npm
+          cache-dependency-path: contrib/ag-finance-portal/package-lock.json
+      - run: npm --prefix contrib/ag-finance-portal ci --no-audit --no-fund
+      - run: npm --prefix contrib/ag-finance-portal test
+      - run: npm --prefix contrib/ag-finance-portal run build
+      - name: Validate container image (no push or deployment)
+        run: docker build --tag ag-finance-portal:test contrib/ag-finance-portal
+      - name: Test local PDF extraction and OCR without network
+        run: docker run --rm --network none --read-only --tmpfs /tmp:size=256m,mode=1777,noexec,nosuid --entrypoint node ag-finance-portal:test scripts/ocr-smoke.ts

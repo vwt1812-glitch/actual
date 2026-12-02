@@ -1,0 +1,567 @@
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  scryptSync,
+  timingSafeEqual,
+} from 'node:crypto';
+import { chmodSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+import { candidates, cents, splitShared, validateFields } from './domain.ts';
+import type {
+  Assignment,
+  Config,
+  Fields,
+  Transaction,
+  User,
+} from './domain.ts';
+
+export type Document = {
+  id: string;
+  owner: string;
+  name: string;
+  mime: string;
+  hash: string;
+  fields: Fields;
+  assignment: Assignment | null;
+  version: number;
+  state: string;
+  error: string | null;
+  text: string;
+  published: string | null;
+};
+type Row = Record<string, unknown>;
+export function passwordHash(password: string): string {
+  if (password.length < 14 || password.length > 256) {
+    throw new Error('Passwort benötigt 14 bis 256 Zeichen');
+  }
+  const salt = randomBytes(16).toString('hex');
+  return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
+}
+function verifyPassword(password: string, hash: string): boolean {
+  const [salt, key] = hash.split(':');
+  return timingSafeEqual(
+    scryptSync(password, salt, 64),
+    Buffer.from(key, 'hex'),
+  );
+}
+export function mimeOf(data: Buffer): string {
+  if (data.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  if (
+    data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  ) {
+    return 'image/png';
+  }
+  if (data[0] === 255 && data[1] === 216 && data[2] === 255) {
+    return 'image/jpeg';
+  }
+  throw new Error('Nur PDF, PNG und JPEG sind zugelassen');
+}
+export function createStore(filename: string, config: Config) {
+  mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(filename);
+  chmodSync(filename, 0o600);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, role TEXT NOT NULL, fund TEXT NOT NULL, password TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, owner TEXT REFERENCES users(id), name TEXT NOT NULL, mime TEXT NOT NULL, hash TEXT UNIQUE NOT NULL, blob BLOB NOT NULL, fields TEXT NOT NULL DEFAULT '{}', assignment TEXT, version INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL DEFAULT 'pending', error TEXT, text TEXT NOT NULL DEFAULT '', published TEXT);
+    CREATE TABLE IF NOT EXISTS transactions(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS links(document TEXT REFERENCES documents(id), transaction_id TEXT REFERENCES transactions(id), amount INTEGER NOT NULL, PRIMARY KEY(document,transaction_id));
+    CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, detail TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS status(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS jobs(document TEXT PRIMARY KEY REFERENCES documents(id), attempts INTEGER NOT NULL DEFAULT 0, available INTEGER NOT NULL DEFAULT 0, lease INTEGER NOT NULL DEFAULT 0);
+    PRAGMA user_version=1;`);
+  function atomic<T>(fn: () => T): T {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  function audit(
+    actor: string,
+    action: string,
+    entity: string,
+    detail: unknown,
+  ) {
+    db.prepare(
+      'INSERT INTO audit(at,actor,action,entity,detail) VALUES(?,?,?,?,?)',
+    ).run(
+      new Date().toISOString(),
+      actor,
+      action,
+      entity,
+      JSON.stringify(detail),
+    );
+  }
+  function user(row: Row): User {
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      role: row.role === 'admin' ? 'admin' : 'member',
+      defaultFund: String(row.fund),
+    };
+  }
+  function users(): User[] {
+    return db.prepare('SELECT * FROM users WHERE enabled=1').all().map(user);
+  }
+  function addUser(
+    name: string,
+    role: User['role'],
+    fund: string,
+    password: string,
+    actor = 'setup',
+  ) {
+    if (
+      !name ||
+      name.length > 80 ||
+      !config.funds.some(f => f.key === fund) ||
+      !['admin', 'member'].includes(role)
+    ) {
+      throw new Error('Benutzerdaten prüfen');
+    }
+    const hash = passwordHash(password);
+    return atomic(() => {
+      if (users().length >= 5) throw new Error('Maximal fünf aktive Konten');
+      const id = randomUUID();
+      db.prepare(
+        'INSERT INTO users(id,name,role,fund,password) VALUES(?,?,?,?,?)',
+      ).run(id, name, role, fund, hash);
+      audit(actor, 'user.create', id, { name, role, fund });
+      return id;
+    });
+  }
+  function login(name: string, password: string): string | null {
+    const row = db
+      .prepare('SELECT * FROM users WHERE name=? AND enabled=1')
+      .get(name);
+    // Perform the same expensive operation when the account is unknown.
+    const valid = row
+      ? verifyPassword(password, String(row.password))
+      : (scryptSync(password, 'unknown-account', 64), false);
+    if (!row || !valid) return null;
+    const token = randomBytes(32).toString('hex');
+    db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());
+    db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(
+      digest(token),
+      String(row.id),
+      Date.now() + 8 * 3600000,
+    );
+    audit(String(row.id), 'session.login', String(row.id), {});
+    return token;
+  }
+  function session(token: string): User | null {
+    const row = db
+      .prepare(
+        'SELECT users.* FROM users JOIN sessions ON users.id=sessions.user WHERE sessions.hash=? AND sessions.expires>? AND enabled=1',
+      )
+      .get(digest(token), Date.now());
+    return row ? user(row) : null;
+  }
+  function document(row: Row): Document {
+    return {
+      id: String(row.id),
+      owner: String(row.owner),
+      name: String(row.name),
+      mime: String(row.mime),
+      hash: String(row.hash),
+      fields: JSON.parse(String(row.fields)),
+      assignment: row.assignment ? JSON.parse(String(row.assignment)) : null,
+      version: Number(row.version),
+      state: String(row.state),
+      error: row.error ? String(row.error) : null,
+      text: String(row.text),
+      published: row.published ? String(row.published) : null,
+    };
+  }
+  function get(id: string): Document {
+    const row = db.prepare('SELECT * FROM documents WHERE id=?').get(id);
+    if (!row) throw new Error('Beleg nicht gefunden');
+    return document(row);
+  }
+  function documents(): Document[] {
+    return db
+      .prepare('SELECT * FROM documents ORDER BY rowid DESC')
+      .all()
+      .map(document);
+  }
+  function upload(actor: User, name: string, data: Buffer) {
+    if (
+      !data.length ||
+      data.length > 10 * 1024 * 1024 ||
+      !name ||
+      name.length > 180 ||
+      [...name].some(
+        character =>
+          character.charCodeAt(0) < 32 ||
+          character === '/' ||
+          character === '\\',
+      )
+    ) {
+      throw new Error('Dateiname oder Größe ungültig (maximal 10 MB)');
+    }
+    const mime = mimeOf(data);
+    const hash = digest(data);
+    return atomic(() => {
+      const old = db.prepare('SELECT id FROM documents WHERE hash=?').get(hash);
+      if (old) return { id: String(old.id), duplicate: true };
+      if (
+        Number(
+          db
+            .prepare(
+              'SELECT COALESCE(SUM(length(blob)),0) AS size FROM documents',
+            )
+            .get()?.size,
+        ) +
+          data.length >
+        2 * 1024 ** 3
+      ) {
+        throw new Error('Belegspeicher voll');
+      }
+      const id = randomUUID();
+      db.prepare(
+        'INSERT INTO documents(id,owner,name,mime,hash,blob) VALUES(?,?,?,?,?,?)',
+      ).run(id, actor.id, name, mime, hash, data);
+      db.prepare('INSERT INTO jobs(document) VALUES(?)').run(id);
+      audit(actor.id, 'document.upload', id, { name, hash });
+      return { id, duplicate: false };
+    });
+  }
+  function authorized(actor: User, doc: Document) {
+    if (actor.role !== 'admin' && doc.owner !== actor.id) {
+      throw new Error('Nur eigene Belege dürfen bearbeitet werden');
+    }
+  }
+  function update(
+    actor: User,
+    items: {
+      id: string;
+      version: number;
+      fields?: Fields;
+      assignment?: Assignment;
+    }[],
+  ) {
+    if (!items.length || items.length > 100) {
+      throw new Error('Stapelgröße prüfen');
+    }
+    if (new Set(items.map(item => item.id)).size !== items.length) {
+      throw new Error('Beleg mehrfach im Stapel');
+    }
+    return atomic(() =>
+      items.map(item => {
+        const old = get(item.id);
+        authorized(actor, old);
+        if (old.version !== item.version) {
+          throw new Error('Konflikt: Beleg wurde geändert. Bitte neu laden.');
+        }
+        if (old.published) {
+          throw new Error('Veröffentlichte Zuordnung in Actual korrigieren');
+        }
+        const fields = item.fields ? validateFields(item.fields) : old.fields;
+        if (
+          item.fields &&
+          db
+            .prepare('SELECT document FROM jobs WHERE document=? AND lease>?')
+            .get(old.id, Date.now())
+        ) {
+          throw new Error('Beleg wird gerade erkannt. Bitte später speichern.');
+        }
+        const assignment = item.assignment ?? old.assignment;
+        if (assignment) {
+          const tag = config.costTags.find(t => t.tag === assignment.costTag);
+          if (
+            !users().some(u => u.id === assignment.responsible) ||
+            !config.funds.some(f => f.key === assignment.fund) ||
+            !tag ||
+            !['personal', 'group', 'shared', 'general'].includes(
+              assignment.kind,
+            )
+          ) {
+            throw new Error('Zuordnung prüfen');
+          }
+          assignment.eligible = tag.status === 'eligible';
+          if (assignment.kind === 'general') {
+            assignment.fund = config.funds[4].key;
+          }
+        }
+        const linked = db
+          .prepare('SELECT SUM(amount) AS total FROM links WHERE document=?')
+          .get(old.id);
+        if (Number(linked?.total || 0) > (fields.amountCents ?? 0)) {
+          throw new Error('Zuordnung übersteigt Belegbetrag');
+        }
+        db.prepare(
+          'UPDATE documents SET fields=?, assignment=?, version=version+1 WHERE id=?',
+        ).run(
+          JSON.stringify(fields),
+          assignment ? JSON.stringify(assignment) : null,
+          old.id,
+        );
+        if (item.fields) {
+          db.prepare('DELETE FROM jobs WHERE document=?').run(old.id);
+        }
+        if (item.fields) {
+          db.prepare(
+            "UPDATE documents SET state='review',error=NULL WHERE id=?",
+          ).run(old.id);
+        }
+        audit(actor.id, 'document.update', old.id, {
+          before: { fields: old.fields, assignment: old.assignment },
+          after: { fields, assignment },
+        });
+        return get(old.id);
+      }),
+    );
+  }
+  function transactions(): Transaction[] {
+    return db
+      .prepare('SELECT data FROM transactions')
+      .all()
+      .map(r => JSON.parse(String(r.data)));
+  }
+  function importTransactions(actor: string, rows: Transaction[]) {
+    if (rows.length > 10000) throw new Error('Zu viele Umsätze');
+    for (const t of rows) {
+      cents(t.amountCents);
+      if (!t.id || t.id.length > 200 || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) {
+        throw new Error('Umsatz prüfen');
+      }
+    }
+    return atomic(() => {
+      for (const t of rows) {
+        const linked = Number(
+          db
+            .prepare(
+              'SELECT COALESCE(SUM(amount),0) AS total FROM links WHERE transaction_id=?',
+            )
+            .get(t.id)?.total,
+        );
+        if (linked > Math.max(0, -t.amountCents)) {
+          throw new Error('Umsatzänderung widerspricht bestätigten Belegen');
+        }
+        db.prepare(
+          'INSERT INTO transactions VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+        ).run(t.id, JSON.stringify(t));
+      }
+      audit(actor, 'transactions.import', 'account', { count: rows.length });
+    });
+  }
+  function links() {
+    return db
+      .prepare(
+        'SELECT document,transaction_id AS transactionId,amount FROM links',
+      )
+      .all() as { document: string; transactionId: string; amount: number }[];
+  }
+  function link(
+    actor: User,
+    id: string,
+    version: number,
+    parts: { transactionId: string; amount: number }[],
+  ) {
+    return atomic(() => {
+      const doc = get(id);
+      authorized(actor, doc);
+      if (doc.version !== version) throw new Error('Konflikt: Bitte neu laden');
+      if (
+        doc.published ||
+        !parts.length ||
+        parts.length > 50 ||
+        new Set(parts.map(p => p.transactionId)).size !== parts.length
+      ) {
+        throw new Error('Verknüpfungen prüfen');
+      }
+      const total = parts.reduce((sum, p) => sum + cents(p.amount), 0);
+      if (total !== doc.fields.amountCents || parts.some(p => p.amount <= 0)) {
+        throw new Error('Teilbeträge müssen dem Belegbetrag entsprechen');
+      }
+      db.prepare('DELETE FROM links WHERE document=?').run(id);
+      for (const part of parts) {
+        const t = transactions().find(t => t.id === part.transactionId);
+        const used = Number(
+          db
+            .prepare(
+              'SELECT COALESCE(SUM(amount),0) AS total FROM links WHERE transaction_id=?',
+            )
+            .get(part.transactionId)?.total,
+        );
+        if (!t || t.amountCents >= 0 || used + part.amount > -t.amountCents) {
+          throw new Error('Umsatzbetrag ist bereits belegt oder passt nicht');
+        }
+        db.prepare('INSERT INTO links VALUES(?,?,?)').run(
+          id,
+          part.transactionId,
+          part.amount,
+        );
+      }
+      db.prepare('UPDATE documents SET version=version+1 WHERE id=?').run(id);
+      audit(actor.id, 'document.link', id, parts);
+    });
+  }
+  function status(key: string, value?: unknown) {
+    if (value !== undefined) {
+      db.prepare(
+        'INSERT INTO status VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+      ).run(key, JSON.stringify(value));
+    }
+    const row = db.prepare('SELECT value FROM status WHERE key=?').get(key);
+    return row ? JSON.parse(String(row.value)) : null;
+  }
+  function claimJob(): Document | null {
+    return atomic(() => {
+      const row = db
+        .prepare(
+          'SELECT document FROM jobs WHERE available<=? AND lease<? AND attempts<3 LIMIT 1',
+        )
+        .get(Date.now(), Date.now());
+      if (!row) return null;
+      db.prepare(
+        'UPDATE jobs SET lease=?,attempts=attempts+1 WHERE document=?',
+      ).run(Date.now() + 300000, String(row.document));
+      return get(String(row.document));
+    });
+  }
+  function finishJob(id: string, text: string, fields: Fields, error?: string) {
+    atomic(() => {
+      const doc = get(id);
+      db.prepare(
+        'UPDATE documents SET state=?,text=?,fields=?,error=?,version=version+1 WHERE id=?',
+      ).run(
+        error ? 'error' : 'review',
+        text.slice(0, 100000),
+        JSON.stringify({ ...fields, ...doc.fields }),
+        error || null,
+        id,
+      );
+      if (error) {
+        db.prepare('UPDATE jobs SET lease=0,available=? WHERE document=?').run(
+          Date.now() + 60000,
+          id,
+        );
+      } else {
+        db.prepare('DELETE FROM jobs WHERE document=?').run(id);
+      }
+      audit('worker', 'document.extract', id, { success: !error });
+    });
+  }
+  function snapshot() {
+    const docs = documents(),
+      txs = transactions(),
+      allLinks = links();
+    return {
+      documents: docs.map(d => ({
+        ...d,
+        text: d.text.slice(0, 3000),
+        matching: candidates(
+          d.fields,
+          txs.filter(
+            t =>
+              allLinks
+                .filter(l => l.transactionId === t.id && l.document !== d.id)
+                .reduce((s, l) => s + l.amount, 0) < -t.amountCents,
+          ),
+        ),
+      })),
+      transactions: txs,
+      links: allLinks,
+      users: users(),
+      config: {
+        funds: config.funds.map(({ key, name, monthlyCents }) => ({
+          key,
+          name,
+          monthlyCents,
+        })),
+        costTags: config.costTags,
+      },
+      bank: status('bank'),
+      missing: txs
+        .filter(
+          t =>
+            t.amountCents < 0 &&
+            allLinks
+              .filter(l => l.transactionId === t.id)
+              .reduce((s, l) => s + l.amount, 0) < -t.amountCents,
+        )
+        .map(t => t.id),
+    };
+  }
+  function report(year: number) {
+    const data = snapshot();
+    return data.transactions
+      .filter(t => t.date.startsWith(`${year}-`))
+      .map(t => {
+        const docs = data.documents.filter(d =>
+          data.links.some(l => l.document === d.id && l.transactionId === t.id),
+        );
+        const coveredCents = data.links
+          .filter(l => l.transactionId === t.id)
+          .reduce((s, l) => s + l.amount, 0);
+        return {
+          transaction: t,
+          missingReceipt: t.amountCents < 0 && coveredCents < -t.amountCents,
+          missingAssignment:
+            t.amountCents < 0 &&
+            (docs.length === 0 || docs.some(d => !d.assignment)),
+          documents: docs.map(d => {
+            const amount =
+              data.links.find(
+                l => l.document === d.id && l.transactionId === t.id,
+              )?.amount || 0;
+            return {
+              id: d.id,
+              uploader: d.owner,
+              fields: d.fields,
+              assignment: d.assignment,
+              linkedCents: amount,
+              fundAllocations: d.assignment
+                ? d.assignment.kind === 'shared'
+                  ? splitShared(amount, config.sharedWeights)
+                  : { [d.assignment.fund]: amount }
+                : null,
+            };
+          }),
+        };
+      });
+  }
+  return {
+    db,
+    atomic,
+    audit,
+    users,
+    addUser,
+    login,
+    session,
+    logout: (token: string) =>
+      db.prepare('DELETE FROM sessions WHERE hash=?').run(digest(token)),
+    get,
+    documents,
+    upload,
+    update,
+    importTransactions,
+    transactions,
+    link,
+    links,
+    status,
+    snapshot,
+    report,
+    claimJob,
+    finishJob,
+    blob: (id: string) => {
+      const row = db.prepare('SELECT blob FROM documents WHERE id=?').get(id);
+      if (!row) throw new Error('Beleg nicht gefunden');
+      return Buffer.from(row.blob as Uint8Array);
+    },
+    auditLog: () =>
+      db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 500').all(),
+  };
+}
+export type Store = ReturnType<typeof createStore>;
+export function digest(data: string | Buffer): string {
+  return createHash('sha256').update(data).digest('hex');
+}

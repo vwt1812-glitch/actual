@@ -1,0 +1,7 @@
+# Install into an existing HTTPS reverse proxy only after deployment approval.
+finance.example.invalid {
+  request_body {
+    max_size 11MB
+  }
+  reverse_proxy 127.0.0.1:5010
+}

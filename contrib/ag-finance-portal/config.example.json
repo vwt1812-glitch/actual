@@ -1,0 +1,29 @@
+{
+  "grantMonthlyCents": 536800,
+  "funds": [
+    { "key": "groupA", "name": "Politbande", "monthlyCents": 200000 },
+    { "key": "groupB", "name": "Linke Liste", "monthlyCents": 100000 },
+    { "key": "groupC", "name": "Tierschutzpartei", "monthlyCents": 100000 },
+    { "key": "groupD", "name": "PIRATEN & Humanisten", "monthlyCents": 100000 },
+    { "key": "agGeneral", "name": "AG Allgemein", "monthlyCents": 36800 }
+  ],
+  "sharedWeights": [
+    ["groupA", 2],
+    ["groupB", 1],
+    ["groupC", 1],
+    ["groupD", 1]
+  ],
+  "costTags": [
+    {
+      "tag": "software",
+      "label": "Software (Beispiel, lokal prüfen)",
+      "status": "eligible"
+    },
+    { "tag": "pruefen", "label": "Noch zu prüfen", "status": "review" },
+    {
+      "tag": "nicht-foerderfaehig",
+      "label": "Nicht förderfähig",
+      "status": "ineligible"
+    }
+  ]
+}

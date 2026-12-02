@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { extractFields } from '../src/domain.ts';
+import { extractLocal } from '../src/workers.ts';
+
+// Valid, entirely synthetic fixtures; no customer documents or networking.
+function pdf(objects: Buffer[]): Buffer {
+  const parts = [Buffer.from('%PDF-1.4\n')];
+  const offsets = [0];
+  let size = parts[0].length;
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(size);
+    const part = Buffer.concat([
+      Buffer.from(`${i + 1} 0 obj\n`),
+      objects[i],
+      Buffer.from('\nendobj\n'),
+    ]);
+    parts.push(part);
+    size += part.length;
+  }
+  parts.push(
+    Buffer.from(
+      `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets
+        .slice(1)
+        .map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`)
+        .join(
+          '',
+        )}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${size}\n%%EOF`,
+    ),
+  );
+  return Buffer.concat(parts);
+}
+function stream(data: Buffer, extra = '') {
+  return Buffer.concat([
+    Buffer.from(`<< /Length ${data.length} ${extra} >>\nstream\n`),
+    data,
+    Buffer.from('\nendstream'),
+  ]);
+}
+const directory = await mkdtemp(join(tmpdir(), 'ag-ocr-smoke-'));
+try {
+  const text = Buffer.from(
+    'BT /F1 24 Tf 40 700 Td (Rechnungsnummer: SIM-2026-12) Tj 0 -45 Td (Gesamt: 84,90 EUR) Tj 0 -45 Td (01.12.2026) Tj ET',
+  );
+  const textPDF = pdf([
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    Buffer.from(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    ),
+    Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
+    stream(text),
+  ]);
+  const file = join(directory, 'invoice.pdf');
+  await writeFile(file, textPDF);
+  assert.equal(
+    extractFields(await extractLocal(textPDF, 'application/pdf')).amountCents,
+    8490,
+  );
+  const execute = promisify(execFile);
+  await execute(
+    'pdftoppm',
+    ['-singlefile', '-r', '72', '-jpeg', file, join(directory, 'photo')],
+    { timeout: 30000 },
+  );
+  const image = await readFile(join(directory, 'photo.jpg'));
+  assert.equal(
+    extractFields(await extractLocal(image, 'image/jpeg')).amountCents,
+    8490,
+  );
+  const scanPDF = pdf([
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    Buffer.from(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>',
+    ),
+    stream(
+      image,
+      '/Type /XObject /Subtype /Image /Width 595 /Height 842 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',
+    ),
+    stream(Buffer.from('q 595 0 0 842 0 0 cm /Im0 Do Q')),
+  ]);
+  assert.equal(
+    extractFields(await extractLocal(scanPDF, 'application/pdf')).amountCents,
+    8490,
+  );
+  console.log('Lokaler OCR-Smoke-Test bestanden: Text-PDF, JPEG, Scan-PDF.');
+} finally {
+  await rm(directory, { recursive: true, force: true });
+}

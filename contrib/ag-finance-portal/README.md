@@ -1,0 +1,106 @@
+# AG-Finanzportal – Entwicklungsstand
+
+Separater Dienst für fünf Mitglieder der Bunten AG. Actual bleibt die Kontobuchhaltung; das Portal sammelt Originalbelege, Zuordnungen und Prüfhinweise. Diese Version ist für isolierte Tests vorbereitet und noch nicht produktiv freigegeben.
+
+## Stand und Grenzen
+
+Implementiert sind persönliche Konten mit Admin-/Mitgliedsrolle und Standardgruppierung, gemeinsame Leseeinsicht, persistenter Belegeingang, Mehrfachupload, Stapelzuordnung, Auditlog, lokale PDF-/Bildverarbeitung, Matching-Vorschläge, Teilzahlungen, Sammelerstattungen, CSV-Rückfallimport, regelmäßiges Lesen vorhandener Actual-Umsätze, Receipt-API-Adapter und eine Jahresprüfliste. Geldbeträge sind ganze Centbeträge. Die fünf Monatsanteile betragen 200000, 100000, 100000, 100000 und 36800 Cent; Gemeinschaftsausgaben werden mit demselben Rundungsverfahren wie der bisherige Berichtsdienst 2:1:1:1 verteilt.
+
+Die bisherige Receipt-API, ihr Dateispeicher sowie **alle Dateien unter `contrib/ag-budget-reporting` bleiben unverändert**. Ein bestätigter Beleg kann nach ausdrücklicher lokaler Aktivierung an die bisherige Receipt-API übertragen werden. Das Portal schreibt nie direkt in deren Dateispeicher. Ende-zu-Ende-verschlüsselte Budgets werden von der bestehenden Receipt-API weiterhin abgewiesen.
+
+**Zuordnungen werden zunächst im Portal gespeichert.** Die bestehenden Jahresberichte lesen weiterhin die Kategorien und Positivlisten-Tags aus Actual. Ein Admin kann über `GET /api/actual-plan?transactionId=...` einen geprüften Zuordnungsentwurf abrufen (private Kategorie-IDs erforderlich). Änderungen an Actual-Kategorien und Splits werden noch nicht automatisch geschrieben: Die öffentliche API bietet keinen atomaren Vergleich mit einer erwarteten Transaktionsversion. Ein paralleler Eingriff in Actual könnte sonst überschrieben werden. Entwürfe müssen vorerst in Actual geprüft und übernommen werden. Bestehende Splits und widersprechende Tags stoppen den Entwurf. Die Portal-Prüfliste ersetzt keinen bisherigen Mittelverwendungsnachweis.
+
+Offen sind eine gemeinsame OpenID-Anmeldung, strukturierte XRechnungs-/ZUGFeRD-Verarbeitung, Nextcloud-WebDAV, direkte CAMT-Verarbeitung im Portal, dauerhaft gespeicherte Empfänger-Aliase, die sichere automatische Übernahme von Kategorien/Splits und die förderfähige Endabrechnung mit einem realen Testbudget. FinTS bleibt eine spätere Option. Es wurden weder Bankautorisierung noch Produktivimport oder Deployment ausgeführt.
+
+## Architektur und Authentifizierung
+
+Node 24.14+, strikt geprüftes TypeScript, React und SQLite (`node:sqlite`) ohne weiteren Datenbankserver. Der Dienst bleibt außerhalb der Actual-Yarn-Workspaces, damit seine Installation Actuals Abhängigkeiten und Build nicht verändert. Originaldateien liegen als BLOBs zusammen mit Jobs, Sitzungen, Versionsständen und Auditlog in derselben SQLite-Datenbank. Das erleichtert konsistente Sicherungen und verhindert verwaiste Upload-Dateien. Der bestehende Actual-Belegspeicher bleibt für zugeordnete, veröffentlichte Belege erhalten.
+
+Codeprüfung: Actuals `app-account.js` meldet Mehrbenutzerbetrieb bei OpenID; `validate-user.ts` validiert Sitzungen, `app-receipts.ts` prüft Budgetzugriff. Die bisherige gemeinsame Passwortanmeldung liefert keine fünf unterscheidbaren Identitäten. Das Portal benutzt deshalb zunächst eigene, mit scrypt geschützte Passwörter; Actual-Tokens werden nie an den Browser weitergegeben. Eine spätere OpenID-Anbindung soll denselben Identity Provider mit stabilen Subject-IDs nutzen, keine gemeinsam verwendete Actual-Sitzung als persönliche Identität ausgeben.
+
+## Lokal testen
+
+Vom Repository-Hauptverzeichnis:
+
+```powershell
+npm --prefix contrib/ag-finance-portal ci
+npm --prefix contrib/ag-finance-portal test
+npm --prefix contrib/ag-finance-portal run build
+```
+
+Für eine ausschließlich simulierte Vorschau im Portal-Verzeichnis:
+
+```powershell
+$env:PORTAL_DEMO_DB = 'data/demo.sqlite'
+node scripts/demo.ts
+$env:PORTAL_DB = 'data/demo.sqlite'
+$env:PORTAL_CONFIG = 'config.example.json'
+node dist/server.js
+```
+
+Öffnen: `http://127.0.0.1:5010`. Die fünf Demo-Konten heißen `Demo 1` bis `Demo 5`, mit `demo-only-password-1` bis `demo-only-password-5`. Diese Zugangsdaten gelten ausschließlich für die explizit erzeugte Testdatenbank; es gibt keine Standardkonten im normalen Betrieb. Das Demo-Skript verweigert vorhandene Datenbanken. Keine bestehende Datenbank für die Demo verwenden.
+
+`node scripts/browser-test.ts` prüft mit installiertem Microsoft Edge einen eigenen temporären Testdienst auf Port 5011: Anmeldung, Upload, Stapelzuordnung, manuelle Rechnungsfelder, Kontoverknüpfung und Jahresprüfung bei 390 und 1280 Pixeln. Screenshots stehen im ignorierten Verzeichnis `test-results`. Der Testdienst verwendet ausschließlich neu erzeugte Beispieldaten.
+
+## Private Einrichtung nach Freigabe
+
+1. `config.example.json` lokal nach `config.json` kopieren. Gruppenschlüssel, IDs, Positivlisten-Tags und Status aus der privaten `ag-budget-reporting/config.cjs` übernehmen. Die Beispiel-Tags sind keine bestätigte Förderliste. Exakt dieselben Schlüssel und dieselbe Reihenfolge der Gruppen verwenden; keine produktive Konfiguration committen.
+2. Fünf persönliche Konten mit starken unterschiedlichen Passwörtern anlegen. Das CLI liest das Passwort über stdin, damit es nicht als Prozessargument erscheint: `node src/users.ts add NAME admin|member GRUPPENSCHLÜSSEL`. Mindestens ein Admin ist nötig. Eine sichere lokale Passwortzuführung nutzen und keine Kennwörter in der Shell-Historie speichern. `node src/users.ts list` zeigt die Konten. Rollen und Standardgruppierungen können Admins später im Portal ändern; betroffene Sitzungen werden widerrufen.
+3. Optional `actual` in der privaten Konfiguration ergänzen:
+
+```json
+{
+  "serverURL": "https://actual.example.invalid",
+  "budgetId": "PRIVATE_SYNC_ID",
+  "accountId": "PRIVATE_ACCOUNT_ID",
+  "passwordFile": "/run/secrets/actual_password",
+  "tokenFile": "/run/secrets/actual_receipt_token",
+  "startDate": "2026-01-01",
+  "bankSync": false
+}
+```
+
+Das Objekt ist der Wert des Felds `actual`. Zusätzlich brauchen die fünf `funds` ihre privaten `categoryId`-Werte für Zuordnungsentwürfe. Geheimnisse ausschließlich als lesbare Secret-Dateien in den Container mounten. Diese Dateien sind nicht Teil des Beispiels und werden nicht angefordert. Für den Receipt-Token ist eine berechtigte Actual-Sitzung nötig; die unveränderte Receipt-API unterstützt hier nicht automatisch die neuen Budget-API-Keys. Ablauf und Widerruf führen zu einem sichtbaren Fehler.
+
+## Bank-Synchronisation und Rückfalloption
+
+Ohne `actual` findet kein Netzwerkzugriff statt. Mit eingerichteter Konfiguration werden alle sechs Stunden vorhandene Actual-Umsätze gelesen; ein Admin kann diesen Leseimport auch anstoßen. Stabile Actual-Transaktions-IDs dienen als Import-Schlüssel. Wiederholung aktualisiert denselben Datensatz. Änderungen, die bestätigte Belegbeträge unterschreiten, brechen die Importtransaktion ab. Vorhandene Umsätze bleiben bei Fehlern erhalten. Status enthält letzten Erfolg, letzten Versuch und einen Reautorisierungshinweis, wenn die Fehlermeldung darauf deutet; keine feste Bank-Frist wird erfunden.
+
+Der zusätzliche Aufruf von Actuals `runBankSync({accountId})` ist nur aktiv, wenn sowohl `actual.bankSync=true` als auch `PORTAL_ENABLE_BANK_SYNC=1` gesetzt sind. Er verwendet die vorhandene Enable-Banking-Verbindung; das Portal bietet keine Zahlungsfunktion. Die Einrichtung für das Geschäftskonto der Sparkasse Nürnberg und deren Bedingungen müssen separat bestätigt werden. Noch keine tatsächliche Bankverbindung getestet. Die gepinnte API-Version 26.10.0 muss vor Freigabe gegen die tatsächlich eingesetzte Actual-Version getestet werden; es gibt keinen automatischen Produktiv-Versionswechsel.
+
+CSV im Portal nutzt UTF-8 und Semikolon:
+
+```csv
+id;date;amountCents;payee;notes;iban
+sim-001;2026-12-01;-8490;Beispiel GmbH;Rechnung SIM-12;
+```
+
+IDs müssen innerhalb derselben Importquelle stabil sein. Portal-CSV-IDs erhalten `csv:` als Präfix. Sie werden nicht automatisch mit späteren Actual-IDs zusammengeführt und können nicht an die Actual-Receipt-API veröffentlicht werden. Deshalb vor einem Quellenwechsel abgleichen; dieselbe Buchhaltung nicht parallel über beide Wege einlesen. Für produktive CAMT-/CSV-Rückfallimporte bevorzugt Actuals vorhandenen Import verwenden und anschließend dessen IDs ins Portal lesen. Keine automatische Löschung nicht förderfähiger tatsächlicher Umsätze.
+
+## Belege, Matching und Zuordnungen
+
+PDF, PNG und JPEG werden anhand des Dateianfangs geprüft; Dateinamen mit Pfadzeichen, übergroße Dateien und nicht erlaubte Typen werden abgewiesen. SHA-256 verhindert identische Uploads auch bei anderem Dateinamen. Originale bleiben unverändert erhalten. Eine anders gescannte Rechnung hat eine andere Prüfsumme und wird nicht automatisch als identisch gelöscht.
+
+Ein persistenter Job nutzt zuerst `pdftotext`, bei textlosen PDFs `pdftoppm` und Tesseract mit Deutsch/Englisch; Bilder werden direkt lokal erkannt. Kein Beleg wird an externe KI-Dienste übertragen. Maximal 20 PDF-Seiten, begrenzte Prozesslaufzeit und Ausgabemenge; Fehler bleiben sichtbar, nach drei Versuchen ist manuelle Bearbeitung nötig. Die Werkzeuge sind im Dockerfile vorgesehen. Auf diesem Windows-Host wurde der Worker mit einem simulierten Extraktor getestet; ein echter Poppler-/Tesseract-Durchlauf ist vor Freigabe im Linux-Container erforderlich. Erkennung ist ein Vorschlag, Rechnungsdaten müssen geprüft werden; der Empfänger kann manuell ergänzt werden.
+
+Matching verlangt den exakten negativen Umsatzbetrag gegen den positiven Rechnungsbetrag. Normalisierter Empfänger, Datum, Rechnungsnummer und IBAN erhöhen die Bewertung. Ein hoher eindeutiger Wert wird als Vorschlag gekennzeichnet; die Verknüpfung wird erst durch Bestätigung gespeichert. Mehrdeutige Treffer bleiben offen. Private Auslagen können zunächst ohne Kontoumsatz bleiben. Bei Sammelerstattungen lassen sich mehrere Belege anteilig derselben Zahlung zuweisen; bei Teilzahlungen ein Beleg mehreren Umsätzen. Die Summen dürfen weder Beleg noch Umsatz übersteigen. Förderstatus wird serverseitig aus der Positivlisten-Konfiguration abgeleitet und kann nicht per Browser als förderfähig erzwungen werden.
+
+Uploader bleibt unveränderlich. Ausgabeverantwortung, Art (`personal`, `group`, `general`, `shared`), Kostenträger und Positivlisten-Kategorie sind unabhängig. Allgemeine AG-Ausgaben nutzen den allgemeinen Topf; Gemeinschaftsausgaben werden auf vier Gruppierungen verteilt. Persönliche Auslagen sind noch keine tatsächliche AG-Kontozahlung, solange keine Verknüpfung vorliegt.
+
+Receipt-Veröffentlichung benötigt Adminrechte und zusätzlich `PORTAL_ENABLE_RECEIPT_PUBLISH=1`. Sie ist in Compose aus. Jeder externe Schreibversuch friert den Beleg für weitere Bearbeitung ein. Nach Fehlern kann ein Admin erneut versuchen; bestehende Remote-Dateien werden vor einem weiteren Upload anhand ihrer Prüfsumme verglichen, sodass auch ein Absturz nach dem Upload kein zweites Exemplar erzeugen soll. Diese Logik ist gegen eine simulierte Receipt-API getestet, noch nicht gegen ein verbundenes Testbudget.
+
+## Deployment, Sicherung und Betrieb
+
+**Keine Produktivbereitstellung ohne Freigabe.** Zuerst eine getrennte Testinstanz und eine vollständige Sicherung der vorhandenen Actual-Daten verwenden. Compose erzeugt ein eigenes Volume `portal-data` und mountet keine Pi-Daten. Noch keinen Docker-Build auf diesem Host ausgeführt; ARM64-Imagebau, native optionale API-Abhängigkeiten und OCR sind Freigabepunkte.
+
+Nach Freigabe im Portal-Verzeichnis `docker compose build` und `docker compose up -d portal`. Der Port wird ausschließlich an Host-Loopback gebunden. `PORTAL_ORIGIN` muss genau der HTTPS-Adresse des Reverse Proxy entsprechen (Beispiel in `Caddyfile.example`); HTTPS-Origin aktiviert Secure-Cookies und HSTS. Der Proxy muss Zugriff auf Port 5010 haben und darf keine anderen Portal-Ports freigeben. Der Container läuft als unprivilegierter Benutzer, mit schreibgeschütztem Root-Dateisystem, begrenztem temporärem Speicher und Ressourcen. **Genau eine Portal-Replik** verwenden; Actual-API und externe Receipt-Schreibvorgänge sind für einen Prozess serialisiert.
+
+Anmeldung nutzt HttpOnly-/SameSite-Cookies, acht Stunden Sitzungsdauer, Login-Limit, Herkunftsprüfung und einen erforderlichen Anfrageheader. Originale werden als Download mit restriktiver Content Security Policy ausgeliefert. SQLite-WAL, `BEGIN IMMEDIATE`, Versionsnummern und atomare Stapel verhindern stilles Überschreiben im Portal. Das Auditlog ist append-only über die Anwendungsoberfläche, jedoch kein revisionssicherer externer Beweisspeicher. Dateisystem-Administratoren können die Datenbank verändern. Upload-Signaturen ersetzen keine vollständige Malwareprüfung; PDFs bleiben Downloads, OCR-Prozesse laufen im eingeschränkten Container.
+
+Tägliche Sicherung nach Freigabe über einen Host-Timer: `docker compose --profile maintenance run --rm backup`. Das CLI nutzt die SQLite-Online-Backup-API und prüft `PRAGMA integrity_check`; Originalbelege und Auditlog sind im selben Snapshot enthalten. Das lokale Backup-Verzeichnis vorher für UID/GID des Containers schreibbar und nur für Verantwortliche zugänglich machen. Sicherungen verschlüsselt auf einen getrennten Datenträger kopieren, Aufbewahrung festlegen und regelmäßig eine Wiederherstellung in ein **neues** Volume testen. Die private Konfiguration und Secrets separat geschützt sichern; sie sind nicht im Datenbanksnapshot. Für die bestehenden Actual-Daten bleibt deren eigener Backup-Prozess nötig. Kein Timer und keine Produktivpfade wurden eingerichtet.
+
+Wiederherstellung: Dienst stoppen, vorhandenes Volume sichern, geprüften Snapshot in ein neues Testvolume als `portal.sqlite` kopieren, Eigentümer setzen, Dienst gegen dieses Volume starten und Anmeldung, Belegdownload, Prüfsummen und Auditlog prüfen. Niemals bei laufendem Dienst nur die Hauptdatei ohne WAL kopieren.
+
+## Prüfprotokoll
+
+Siehe `PROGRESS.md` für Branch-Basis, ausgeführte Prüfungen und noch offene Freigabepunkte. `npm test` arbeitet ausschließlich mit temporären Datenbanken, simulierten Umsätzen und Belegen. Der Test für bestehende Berichte lädt deren unveränderte Berechnungsfunktionen mit einer fiktiven Konfiguration.

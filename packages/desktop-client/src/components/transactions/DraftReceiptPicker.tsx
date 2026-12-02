@@ -28,19 +28,19 @@ export function DraftReceiptPicker({
     if (selected.some(file => file.size > 10 * 1024 * 1024)) {
       setError(
         t('Each receipt must be no larger than 10 MB.', {
-          defaultValue: 'Ein Beleg darf h�chstens 10 MB gro� sein.',
+          defaultValue: 'Ein Beleg darf höchstens 10 MB groß sein.',
         }),
       );
     } else if (files.length + selected.length > 20) {
       setError(
         t('Choose no more than 20 receipts.', {
-          defaultValue: 'Du kannst h�chstens 20 Belege ausw�hlen.',
+          defaultValue: 'Du kannst höchstens 20 Belege auswählen.',
         }),
       );
     } else if (selected.some(file => !/\.(pdf|jpe?g|png)$/i.test(file.name))) {
       setError(
         t('Choose a PDF, JPEG or PNG file.', {
-          defaultValue: 'W�hle eine PDF-, JPEG- oder PNG-Datei.',
+          defaultValue: 'Wähle eine PDF-, JPEG- oder PNG-Datei.',
         }),
       );
     } else {
@@ -64,17 +64,17 @@ export function DraftReceiptPicker({
         isDisabled={disabled || !available}
         onPress={() => input.current?.click()}
       >
-        <Trans defaults="Beleg ausw�hlen">Choose receipt</Trans>
+        <Trans defaults="Beleg auswählen">Choose receipt</Trans>
       </Button>
       <div style={{ color: theme.pageText }}>
         {available
           ? t('Selected receipts will upload after you save the transaction.', {
               defaultValue:
-                'PDF, JPEG oder PNG � bis zu 10 MB pro Datei. Die Belege werden beim Speichern der Buchung hochgeladen.',
+                'PDF, JPEG oder PNG · bis zu 10 MB pro Datei. Die Belege werden beim Speichern der Buchung hochgeladen.',
             })
           : t('Receipts need a server budget without end-to-end encryption.', {
               defaultValue:
-                'Belege ben�tigen ein Serverbudget ohne Ende-zu-Ende-Verschl�sselung.',
+                'Belege benötigen ein Serverbudget ohne Ende-zu-Ende-Verschlüsselung.',
             })}
       </div>
       {files.map((file, index) => (
@@ -90,7 +90,7 @@ export function DraftReceiptPicker({
             isDisabled={disabled}
             aria-label={t('Remove selected receipt {{name}}', {
               name: file.name,
-              defaultValue: 'Ausgew�hlten Beleg {{name}} entfernen',
+              defaultValue: 'Ausgewählten Beleg {{name}} entfernen',
             })}
             onPress={() => onChange(files.filter((_, item) => item !== index))}
           >
@@ -106,4 +106,3 @@ export function DraftReceiptPicker({
     </View>
   );
 }
-

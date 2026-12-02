@@ -57,7 +57,7 @@ export function TransactionReceiptsModal({
           'The receipt server cannot be reached. Check the SSH tunnel and try again.',
           {
             defaultValue:
-              'Der Belegserver ist nicht erreichbar. Pr�fe den SSH-Tunnel und versuche es erneut.',
+              'Der Belegserver ist nicht erreichbar. Prüfe den SSH-Tunnel und versuche es erneut.',
           },
         );
       case 'receipt-storage-failure':
@@ -65,37 +65,37 @@ export function TransactionReceiptsModal({
           'The server could not save the receipt. Check its storage permissions and free space.',
           {
             defaultValue:
-              'Der Server konnte den Beleg nicht speichern. Pr�fe die Schreibrechte und den freien Speicher der Testinstallation.',
+              'Der Server konnte den Beleg nicht speichern. Prüfe die Schreibrechte und den freien Speicher der Testinstallation.',
           },
         );
       case 'receipt-too-large':
         return t('Each receipt must be no larger than 10 MB.', {
-          defaultValue: 'Ein Beleg darf h�chstens 10 MB gro� sein.',
+          defaultValue: 'Ein Beleg darf höchstens 10 MB groß sein.',
         });
       case 'receipt-invalid-type':
         return t('Choose a PDF, JPEG or PNG file.', {
-          defaultValue: 'W�hle eine PDF-, JPEG- oder PNG-Datei.',
+          defaultValue: 'Wähle eine PDF-, JPEG- oder PNG-Datei.',
         });
       case 'receipt-invalid-name':
         return t('Rename the file using a short filename without slashes.', {
-          defaultValue: 'Gib der Datei einen kurzen Namen ohne Schr�gstriche.',
+          defaultValue: 'Gib der Datei einen kurzen Namen ohne Schrägstriche.',
         });
       case 'receipt-count-limit':
         return t('There are already 20 receipts for this transaction.', {
-          defaultValue: 'An dieser Buchung h�ngen bereits 20 Belege.',
+          defaultValue: 'An dieser Buchung hängen bereits 20 Belege.',
         });
       case 'receipt-storage-limit':
         return t(
           'The receipt storage is full. Check your backups before removing old receipts.',
           {
             defaultValue:
-              'Der Belegspeicher ist voll. Pr�ft eure Sicherungen, bevor ihr alte Belege entfernt.',
+              'Der Belegspeicher ist voll. Prüft eure Sicherungen, bevor ihr alte Belege entfernt.',
           },
         );
       case 'receipt-save-transaction':
         return t('Save the transaction before adding receipts.', {
           defaultValue:
-            'Speichere zuerst die Buchung. Danach kannst du Belege hinzuf�gen.',
+            'Speichere zuerst die Buchung. Danach kannst du Belege hinzufügen.',
         });
       case 'unauthorized':
       case 'token-expired':
@@ -111,7 +111,7 @@ export function TransactionReceiptsModal({
           'Receipts are not available for encrypted budgets in this test version.',
           {
             defaultValue:
-              'Bei verschl�sselten Budgets sind Belege in dieser Testversion noch nicht verf�gbar.',
+              'Bei verschlüsselten Budgets sind Belege in dieser Testversion noch nicht verfügbar.',
           },
         );
       default:
@@ -119,7 +119,7 @@ export function TransactionReceiptsModal({
           'Receipts could not be loaded or saved. Check the server connection and try again.',
           {
             defaultValue:
-              'Belege konnten nicht geladen oder gespeichert werden. Pr�fe die Serververbindung und versuche es erneut.',
+              'Belege konnten nicht geladen oder gespeichert werden. Prüfe die Serververbindung und versuche es erneut.',
           },
         );
     }
@@ -273,7 +273,7 @@ export function TransactionReceiptsModal({
         notifyReceiptStatusChanged();
         setDeleting(null);
         if (preview?.receipt.id === id) setPreview(null);
-        setMessage(t('Receipt deleted.', { defaultValue: 'Beleg gel�scht.' }));
+        setMessage(t('Receipt deleted.', { defaultValue: 'Beleg gelöscht.' }));
       }
     } catch {
       setError(errorMessage('network'));
@@ -326,7 +326,7 @@ export function TransactionReceiptsModal({
                     'Keep this dialog open until the receipts have uploaded.',
                     {
                       defaultValue:
-                        'Lass diesen Dialog ge�ffnet, bis die Belege hochgeladen sind. Beim Schlie�en werden nicht hochgeladene Belege verworfen.',
+                        'Lass diesen Dialog geöffnet, bis die Belege hochgeladen sind. Beim Schließen werden nicht hochgeladene Belege verworfen.',
                     },
                   )}
                 </div>
@@ -337,7 +337,7 @@ export function TransactionReceiptsModal({
                 'For split transactions, receipts belong to the whole transaction.',
                 {
                   defaultValue:
-                    'Bei aufgeteilten Ausgaben geh�rt der Beleg zur gesamten Buchung.',
+                    'Bei aufgeteilten Ausgaben gehört der Beleg zur gesamten Buchung.',
                 },
               )}
             </div>
@@ -349,7 +349,7 @@ export function TransactionReceiptsModal({
                       'Connect and sync this budget with the server to add receipts.',
                       {
                         defaultValue:
-                          'Verbinde dieses Budget mit dem Server und synchronisiere es, um Belege hinzuzuf�gen.',
+                          'Verbinde dieses Budget mit dem Server und synchronisiere es, um Belege hinzuzufügen.',
                       },
                     )}
               </output>
@@ -361,7 +361,7 @@ export function TransactionReceiptsModal({
                   accept="application/pdf,image/jpeg,image/png"
                   style={{ display: 'none' }}
                   aria-label={t('Choose receipt', {
-                    defaultValue: 'Beleg ausw�hlen',
+                    defaultValue: 'Beleg auswählen',
                   })}
                   onChange={event => {
                     const file = event.target.files?.[0];
@@ -414,7 +414,7 @@ export function TransactionReceiptsModal({
                   <div>
                     {t('Drop your receipt here or choose a file.', {
                       defaultValue:
-                        'Ziehe deinen Beleg hier hinein oder w�hle eine Datei aus.',
+                        'Ziehe deinen Beleg hier hinein oder wähle eine Datei aus.',
                     })}
                   </div>
                   <Button
@@ -423,12 +423,12 @@ export function TransactionReceiptsModal({
                     isDisabled={busy}
                     onPress={() => input.current?.click()}
                   >
-                    {t('Add receipt', { defaultValue: 'Beleg hinzuf�gen' })}
+                    {t('Add receipt', { defaultValue: 'Beleg hinzufügen' })}
                   </Button>
                   <div style={{ color: theme.pageText }}>
-                    {t('PDF, JPEG or PNG � up to 10 MB per file', {
+                    {t('PDF, JPEG or PNG · up to 10 MB per file', {
                       defaultValue:
-                        'PDF, JPEG oder PNG � bis zu 10 MB pro Datei',
+                        'PDF, JPEG oder PNG · bis zu 10 MB pro Datei',
                     })}
                   </div>
                 </View>
@@ -451,7 +451,7 @@ export function TransactionReceiptsModal({
                       'No receipts yet. Add the invoice or a photo of the receipt here.',
                       {
                         defaultValue:
-                          'Hier ist noch kein Beleg hinterlegt. Du kannst die Rechnung oder ein Foto des Kassenbons hinzuf�gen.',
+                          'Hier ist noch kein Beleg hinterlegt. Du kannst die Rechnung oder ein Foto des Kassenbons hinzufügen.',
                       },
                     )}
                   </div>
@@ -510,7 +510,7 @@ export function TransactionReceiptsModal({
                               'Delete this receipt? The transaction will remain.',
                               {
                                 defaultValue:
-                                  'Diesen Beleg l�schen? Die Buchung bleibt erhalten.',
+                                  'Diesen Beleg löschen? Die Buchung bleibt erhalten.',
                               },
                             )}
                           </div>
@@ -532,7 +532,7 @@ export function TransactionReceiptsModal({
                               onPress={() => void remove(receipt.id)}
                             >
                               {t('Delete receipt', {
-                                defaultValue: 'Beleg l�schen',
+                                defaultValue: 'Beleg löschen',
                               })}
                             </Button>
                           </View>
@@ -548,7 +548,7 @@ export function TransactionReceiptsModal({
                       onPress={() => setPreview(null)}
                     >
                       {t('Close preview', {
-                        defaultValue: 'Vorschau schlie�en',
+                        defaultValue: 'Vorschau schließen',
                       })}
                     </Button>
                     {preview.receipt.mime.startsWith('image/') ? (
@@ -573,7 +573,7 @@ export function TransactionReceiptsModal({
                             'If the PDF preview is unavailable, use Download to open the file.',
                             {
                               defaultValue:
-                                'Falls dein Browser keine PDF-Vorschau zeigt, �ffne die Datei �ber "Herunterladen".',
+                                'Falls dein Browser keine PDF-Vorschau zeigt, öffne die Datei über "Herunterladen".',
                             },
                           )}
                         </div>
@@ -586,7 +586,7 @@ export function TransactionReceiptsModal({
                     'Receipts are included in the server backup, but not in the usual budget export.',
                     {
                       defaultValue:
-                        'Belege geh�ren zur Serversicherung. Der normale Budgetexport enth�lt sie noch nicht.',
+                        'Belege gehören zur Serversicherung. Der normale Budgetexport enthält sie noch nicht.',
                     },
                   )}
                 </div>
@@ -598,4 +598,3 @@ export function TransactionReceiptsModal({
     </Modal>
   );
 }
-

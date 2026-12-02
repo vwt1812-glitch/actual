@@ -1,0 +1,216 @@
+/* oxlint-disable actual/no-anchor-tag -- Attachment downloads and document navigation use native links in this standalone application. */
+import { useState } from 'react';
+import { Trans } from 'react-i18next';
+
+import type { Fields } from '../src/domain.ts';
+import type { Document } from '../src/store.ts';
+
+import { t } from './i18n.ts';
+import { api, euro } from './shared.ts';
+import type { State } from './shared.ts';
+import { SplitLink } from './SplitLink.tsx';
+export function Receipt({
+  document: d,
+  state,
+  selected,
+  select,
+  run,
+  busy,
+}: {
+  document: Document;
+  state: State;
+  selected: boolean;
+  select: () => void;
+  run: (work: () => Promise<unknown>) => Promise<void>;
+  busy: boolean;
+}) {
+  const [fields, setFields] = useState<Fields>(d.fields),
+    [transactionId, setTransactionId] = useState('');
+  const editable =
+    (state.user.role === 'admin' || d.owner === state.user.id) && !d.published;
+  const matching = state.documents.find(doc => doc.id === d.id)?.matching;
+  const ownLinks = state.links.filter(l => l.document === d.id);
+  return (
+    <article className="receipt">
+      <div className="receipt-head">
+        <label>
+          <input
+            type="checkbox"
+            aria-label={`${d.name} auswählen`}
+            disabled={!editable || busy}
+            checked={selected}
+            onChange={select}
+          />
+          <strong>{d.name}</strong>
+        </label>
+        <a href={`/api/documents/${d.id}/download`}>
+          <Trans>Original laden</Trans>
+        </a>
+      </div>
+      <p className="meta">
+        <Trans>Hochgeladen von </Trans>
+        {state.users.find(u => u.id === d.owner)?.name}
+        <Trans> ·</Trans>{' '}
+        {d.state === 'pending'
+          ? t('Texterkennung ausstehend')
+          : d.state === 'error'
+            ? t('Manuelle Erfassung erforderlich')
+            : t('Bereit zur Prüfung')}
+        {d.assignment
+          ? ` · ${state.config.funds.find(f => f.key === d.assignment?.fund)?.name}`
+          : ' · Zuordnung fehlt'}
+        {d.published && ' · An Actual übertragen'}
+      </p>
+      {d.error && <p role="status">{d.error}</p>}
+      <details>
+        <summary>
+          <Trans>Rechnungsdaten und Kontozuordnung</Trans>
+        </summary>
+        <div className="formgrid">
+          <label>
+            <Trans>Betrag in Cent</Trans>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={fields.amountCents ?? ''}
+              disabled={!editable}
+              onChange={e =>
+                setFields({
+                  ...fields,
+                  amountCents:
+                    e.target.value === '' ? undefined : Number(e.target.value),
+                })
+              }
+            />
+          </label>
+          {(['payee', 'date', 'invoice', 'iban'] as const).map(key => (
+            <label key={key}>
+              {
+                {
+                  payee: t('Empfänger'),
+                  date: t('Rechnungsdatum'),
+                  invoice: t('Rechnungsnummer'),
+                  iban: 'IBAN',
+                }[key]
+              }
+              <input
+                type={key === 'date' ? 'date' : 'text'}
+                value={fields[key] || ''}
+                disabled={!editable}
+                onChange={e => setFields({ ...fields, [key]: e.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+        <button
+          disabled={!editable || busy}
+          onClick={() =>
+            void run(() =>
+              api('batch', {
+                items: [{ id: d.id, version: d.version, fields }],
+              }),
+            )
+          }
+        >
+          <Trans>Rechnungsdaten speichern</Trans>
+        </button>
+        {d.text && (
+          <details>
+            <summary>
+              <Trans>Erkannten Text ansehen</Trans>
+            </summary>
+            <pre>{d.text}</pre>
+          </details>
+        )}
+        <h3>
+          <Trans>Mit Kontoumsatz verbinden</Trans>
+        </h3>
+        <p>
+          {matching?.automatic
+            ? 'Eindeutiger Vorschlag – bitte bestätigen.'
+            : matching?.ranked.length
+              ? 'Mögliche Treffer – bitte prüfen.'
+              : 'Kein sicherer Treffer. Private Auslage kann bis zur Erstattung offen bleiben.'}
+        </p>
+        {matching?.ranked.slice(0, 5).map(m => (
+          <p key={m.transactionId}>
+            {state.transactions.find(t => t.id === m.transactionId)?.payee}
+            <Trans> ·</Trans> {m.score}
+            <Trans> Punkte · </Trans>
+            {m.reasons.join(', ')}
+          </p>
+        ))}
+        {ownLinks.map(l => (
+          <p key={l.transactionId}>
+            <Trans>Verknüpft:</Trans>{' '}
+            {state.transactions.find(t => t.id === l.transactionId)?.payee}
+            <Trans> ·</Trans> {euro(l.amount)}
+          </p>
+        ))}
+        <label>
+          <Trans>Umsatz auswählen</Trans>
+          <select
+            value={transactionId}
+            disabled={!editable}
+            onChange={e => setTransactionId(e.target.value)}
+          >
+            <option value="">
+              <Trans>Bitte wählen</Trans>
+            </option>
+            {state.transactions
+              .filter(t => t.amountCents < 0)
+              .map(t => (
+                <option key={t.id} value={t.id}>
+                  {t.date}
+                  <Trans> · </Trans>
+                  {t.payee}
+                  <Trans> · </Trans>
+                  {euro(t.amountCents)}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button
+          disabled={
+            !editable || busy || !transactionId || !d.fields.amountCents
+          }
+          onClick={() =>
+            void run(() =>
+              api('link', {
+                id: d.id,
+                version: d.version,
+                parts: [{ transactionId, amount: d.fields.amountCents }],
+              }),
+            )
+          }
+        >
+          <Trans>Verknüpfung bestätigen</Trans>
+        </button>
+        <SplitLink
+          document={d}
+          state={state}
+          editable={editable}
+          busy={busy}
+          run={run}
+        />
+        {state.user.role === 'admin' && (
+          <button
+            className="quiet"
+            disabled={
+              busy ||
+              !d.assignment ||
+              !ownLinks.length ||
+              d.published === 'complete'
+            }
+            onClick={() =>
+              void run(() => api('publish', { id: d.id, version: d.version }))
+            }
+          >
+            <Trans>Beleg an Actual übertragen</Trans>
+          </button>
+        )}
+      </details>
+    </article>
+  );
+}

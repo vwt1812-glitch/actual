@@ -82,11 +82,11 @@ import {
 } from '#components/mobile/MobileForms';
 import { getPrettyPayee } from '#components/mobile/utils';
 import { MobilePageHeader, Page } from '#components/Page';
-import { DraftReceiptPicker } from '#components/transactions/DraftReceiptPicker';
 import {
   propagateRuleChangeToSubtransactions,
   transactionForRulesFromList,
 } from '#components/transactions/applyRulesToTransaction';
+import { DraftReceiptPicker } from '#components/transactions/DraftReceiptPicker';
 import {
   getClearedFieldNames,
   shouldApplyRuleChange,
@@ -571,25 +571,6 @@ const ChildTransactionEdit = forwardRef<
             onUpdate={value => onUpdate(transaction, 'notes', value)}
           />
           <NoteTagAutocomplete inputRef={noteRef} />
-          {isAdding ? (
-            <DraftReceiptPicker files={draftReceipts} onChange={setDraftReceipts} />
-          ) : (
-            <Button
-              style={{ minHeight: 44, width: '100%' }}
-              onPress={() =>
-                dispatch(
-                  pushModal({
-                    modal: {
-                      name: 'transaction-receipts',
-                      options: { transactionId: transaction.parent_id || transaction.id },
-                    },
-                  }),
-                )
-              }
-            >
-              <Trans defaults="Belege zur Buchung">Transaction receipts</Trans>
-            </Button>
-          )}
         </View>
 
         <View style={{ alignItems: 'center' }}>
@@ -766,7 +747,9 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         try {
           let transactionsToSave = unserializedTransactions;
           if (isAdding) {
-            transactionsToSave = realizeTempTransactions(unserializedTransactions);
+            transactionsToSave = realizeTempTransactions(
+              unserializedTransactions,
+            );
           }
           await onSave(transactionsToSave);
           saved.current = true;
@@ -777,7 +760,8 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                 modal: {
                   name: 'transaction-receipts',
                   options: {
-                    transactionId: firstTransaction.parent_id || firstTransaction.id,
+                    transactionId:
+                      firstTransaction.parent_id || firstTransaction.id,
                     initialFiles: draftReceipts,
                     onClose: () => void navigate(-1),
                   },
@@ -792,9 +776,13 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             addNotification({
               notification: {
                 type: 'error',
-                message: t('The transaction could not be saved. Please try again.', {
-                  defaultValue: 'Die Buchung konnte nicht gespeichert werden. Bitte versuche es erneut.',
-                }),
+                message: t(
+                  'The transaction could not be saved. Please try again.',
+                  {
+                    defaultValue:
+                      'Die Buchung konnte nicht gespeichert werden. Bitte versuche es erneut.',
+                  },
+                ),
               },
             }),
           );
@@ -846,7 +834,15 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         }
       }
       await onConfirmSave();
-    }, [isAdding, dispatch, navigate, onSave, unserializedTransactions, t, draftReceipts]);
+    }, [
+      isAdding,
+      dispatch,
+      navigate,
+      onSave,
+      unserializedTransactions,
+      t,
+      draftReceipts,
+    ]);
 
     const onSchedule = useCallback(async () => {
       if (draftReceipts.length > 0) {
@@ -854,9 +850,13 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           addNotification({
             notification: {
               type: 'error',
-              message: t('Save the transaction to attach the selected receipts.', {
-                defaultValue: 'Speichere die Buchung, um die ausgewählten Belege anzuhängen.',
-              }),
+              message: t(
+                'Save the transaction to attach the selected receipts.',
+                {
+                  defaultValue:
+                    'Speichere die Buchung, um die ausgewählten Belege anzuhängen.',
+                },
+              ),
             },
           }),
         );
@@ -1609,6 +1609,33 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               }
             />
             <NoteTagAutocomplete inputRef={noteRef} />
+            {isAdding ? (
+              <DraftReceiptPicker
+                files={draftReceipts}
+                onChange={setDraftReceipts}
+              />
+            ) : (
+              <Button
+                style={{ minHeight: 44, width: '100%' }}
+                onPress={() =>
+                  dispatch(
+                    pushModal({
+                      modal: {
+                        name: 'transaction-receipts',
+                        options: {
+                          transactionId:
+                            transaction.parent_id || transaction.id,
+                        },
+                      },
+                    }),
+                  )
+                }
+              >
+                <Trans defaults="Belege zur Buchung">
+                  Transaction receipts
+                </Trans>
+              </Button>
+            )}
           </View>
 
           {!isAdding && (

@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { chromium } from '@playwright/test';
+
+import { portalServer } from '../src/server.ts';
+import { createStore } from '../src/store.ts';
+const directory = mkdtempSync(join(tmpdir(), 'ag-browser-'));
+const config = JSON.parse(readFileSync('config.example.json', 'utf8'));
+const store = createStore(join(directory, 'test.sqlite'), config);
+for (let i = 0; i < 5; i++) {
+  store.addUser(
+    `Demo ${i + 1}`,
+    i === 0 ? 'admin' : 'member',
+    config.funds[Math.min(i, 3)].key,
+    `demo-only-password-${i + 1}`,
+  );
+}
+store.importTransactions('sim', [
+  {
+    id: 'sim-office',
+    date: '2026-12-01',
+    amountCents: -8490,
+    payee: 'Bürobedarf Beispiel',
+    notes: 'Rechnung SIM-2026-12',
+  },
+]);
+const server = portalServer(store, config, {
+  origin: 'http://127.0.0.1:5011',
+  secure: false,
+  publicDir: resolve('dist/public'),
+});
+server.listen(5011, '127.0.0.1');
+await once(server, 'listening');
+const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const out = process.env.PORTAL_PROOF_DIR || 'test-results';
+mkdirSync(out, { recursive: true });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+const errors: string[] = [];
+page.on('pageerror', e => errors.push(e.message));
+try {
+  await page.goto('http://127.0.0.1:5011');
+  await page.getByLabel('Benutzername').fill('Demo 1');
+  await page
+    .getByLabel('Passwort', { exact: true })
+    .fill('demo-only-password-1');
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await page
+    .getByRole('heading', { name: 'Belegeingang', exact: true })
+    .waitFor();
+  await page.screenshot({ path: `${out}/mobile-inbox.png`, fullPage: true });
+  // Valid single-page text PDF, entirely generated test content.
+  const text =
+    'BT /F1 14 Tf 40 700 Td (Rechnungsnummer: SIM-2026-12) Tj 0 -25 Td (Gesamt: 84,90 EUR) Tj 0 -25 Td (01.12.2026) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
+  }
+  const xref = pdf.length;
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets
+    .slice(1)
+    .map(o => `${String(o).padStart(10, '0')} 00000 n \n`)
+    .join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const file = {
+    name: 'Demo-Rechnung.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(pdf),
+  };
+  await page
+    .getByLabel('Belege auswählen', { exact: true })
+    .setInputFiles(file);
+  await page.getByText('1 Belege gespeichert', { exact: false }).waitFor();
+  await page.getByLabel('Demo-Rechnung.pdf auswählen').check();
+  await page.getByLabel(/^Positivlisten-Kategorie/).selectOption('software');
+  await page
+    .getByRole('button', { name: 'Zuordnung speichern', exact: true })
+    .click();
+  await page.getByText('Zuordnungen gespeichert.', { exact: true }).waitFor();
+  await page
+    .getByText('Rechnungsdaten und Kontozuordnung', { exact: true })
+    .click();
+  await page.getByLabel('Betrag in Cent', { exact: true }).fill('8490');
+  await page
+    .getByLabel('Empfänger', { exact: true })
+    .fill('Bürobedarf Beispiel');
+  await page
+    .getByRole('button', { name: 'Rechnungsdaten speichern', exact: true })
+    .click();
+  await page
+    .getByText('Rechnungsdaten und Kontozuordnung', { exact: true })
+    .click();
+  await page.getByLabel(/^Umsatz auswählen/).selectOption('sim-office');
+  await page
+    .getByRole('button', { name: 'Verknüpfung bestätigen', exact: true })
+    .click();
+  await page
+    .getByText('Rechnungsdaten und Kontozuordnung', { exact: true })
+    .click();
+  await page.getByText('Verknüpft:', { exact: false }).waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await page.screenshot({ path: `${out}/mobile-assigned.png`, fullPage: true });
+  await page
+    .getByRole('button', { name: 'Jahresprüfung', exact: true })
+    .click();
+  await page
+    .getByRole('heading', { name: 'Monatliche Mittel', exact: true })
+    .waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: `${out}/desktop-report.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
+  await page
+    .getByRole('heading', {
+      name: 'Konten und Standardgruppierungen',
+      exact: true,
+    })
+    .waitFor();
+  await page
+    .getByRole('button', { name: 'Protokoll laden', exact: true })
+    .click();
+  await page.getByText('document.link', { exact: false }).waitFor();
+  assert.equal(
+    await page
+      .getByRole('button', { name: 'Konto speichern', exact: true })
+      .count(),
+    5,
+  );
+  await page.getByRole('button', { name: 'Abmelden', exact: true }).click();
+  await page.getByLabel('Benutzername').fill('Demo 2');
+  await page
+    .getByLabel('Passwort', { exact: true })
+    .fill('demo-only-password-2');
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await page
+    .getByRole('heading', { name: 'Belegeingang', exact: true })
+    .waitFor();
+  await page.getByLabel('Alle anzeigen', { exact: true }).check();
+  assert.equal(
+    await page.getByLabel('Demo-Rechnung.pdf auswählen').isDisabled(),
+    true,
+  );
+  await page.setViewportSize({ width: 320, height: 740 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await page.screenshot({
+    path: `${out}/mobile-shared-320.png`,
+    fullPage: true,
+  });
+  assert.deepEqual(errors, []);
+  console.log(
+    'Browserfluss bestanden: Anmeldung, Upload, Zuordnung, Matching, Jahresprüfung; 390px/1280px.',
+  );
+} finally {
+  await page.screenshot({ path: `${out}/last-state.png`, fullPage: true });
+  await browser.close();
+  await new Promise<void>(r => server.close(() => r()));
+  store.db.close();
+  rmSync(directory, { recursive: true, force: true });
+}

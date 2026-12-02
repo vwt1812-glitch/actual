@@ -90,7 +90,7 @@ export function TransactionReceiptStatus({
           defaultValue: 'Belegstatus unbekannt',
         })
       : attached
-        ? t('Receipt attached', { defaultValue: 'Beleg angef�gt' })
+        ? t('Receipt attached', { defaultValue: 'Beleg angefügt' })
         : t('Receipt missing', { defaultValue: 'Beleg fehlt' });
   const Icon =
     attached === undefined ? SvgSubtract : attached ? SvgCheckmark : SvgClose;
@@ -119,4 +119,3 @@ export function TransactionReceiptStatus({
     </span>
   );
 }
-
