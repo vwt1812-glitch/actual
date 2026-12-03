@@ -1,18 +1,10 @@
 import { execFile } from 'node:child_process';
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import type * as ActualAPI from '@actual-app/api';
-
+import { withActual } from './api-session.ts';
 import { extractFields, validateFields } from './domain.ts';
 import type { Config, Transaction } from './domain.ts';
 import type { Store } from './store.ts';
@@ -103,7 +95,6 @@ export function actualImporter(store: Store, config: Config) {
     if (busy || !config.actual) return;
     busy = true;
     const settings = config.actual;
-    let api: typeof ActualAPI | undefined;
     const previous = store.status('bank') || {};
     store.status('bank', {
       ...previous,
@@ -111,45 +102,41 @@ export function actualImporter(store: Store, config: Config) {
       attemptedAt: new Date().toISOString(),
     });
     try {
-      api = await import('@actual-app/api');
-      const password = (await readFile(settings.passwordFile, 'utf8')).replace(
-        /\r?\n$/,
-        '',
-      );
-      const dataDir = process.env.ACTUAL_CACHE || 'data/actual-cache';
-      await mkdir(dataDir, { recursive: true, mode: 0o700 });
-      await api.init({ dataDir, serverURL: settings.serverURL, password });
-      await api.downloadBudget(settings.budgetId);
-      // This only requests the existing provider's transaction sync, never payments.
-      if (settings.bankSync && process.env.PORTAL_ENABLE_BANK_SYNC === '1') {
-        await api.runBankSync({ accountId: settings.accountId });
-      }
-      const payees = new Map((await api.getPayees()).map(p => [p.id, p.name]));
-      const transactions = await api.getTransactions(
-        settings.accountId,
-        settings.startDate,
-        new Date().toISOString().slice(0, 10),
-      );
-      const rows: Transaction[] = transactions
-        .filter(t => !t.is_child)
-        .map(t => ({
-          id: t.id,
-          account: t.account,
-          date: t.date,
-          amountCents: t.amount,
-          payee: payees.get(t.payee || '') || '',
-          notes: t.notes || '',
-        }));
-      store.importTransactions('actual-import', rows);
-      for (const transaction of transactions.filter(t => !t.is_child)) {
-        store.status(`actual-source:${transaction.id}`, transaction);
-      }
-      store.status('bank', {
-        running: false,
-        state: 'ok',
-        lastSuccess: new Date().toISOString(),
-        count: rows.length,
-        reauthorizationRequired: false,
+      await withActual(config, async api => {
+        // This only requests the existing provider's transaction sync, never payments.
+        if (settings.bankSync && process.env.PORTAL_ENABLE_BANK_SYNC === '1') {
+          await api.runBankSync({ accountId: settings.accountId });
+        }
+        const payees = new Map(
+          (await api.getPayees()).map(p => [p.id, p.name]),
+        );
+        const transactions = await api.getTransactions(
+          settings.accountId,
+          settings.startDate,
+          new Date().toISOString().slice(0, 10),
+        );
+        const rows: Transaction[] = transactions
+          .filter(t => !t.is_child)
+          .map(t => ({
+            id: t.id,
+            account: t.account,
+            date: t.date,
+            amountCents: t.amount,
+            payee: payees.get(t.payee || '') || '',
+            notes: t.notes || '',
+            importedId: t.imported_id || undefined,
+          }));
+        store.importTransactions('actual-import', rows);
+        for (const transaction of transactions.filter(t => !t.is_child)) {
+          store.status(`actual-source:${transaction.id}`, transaction);
+        }
+        store.status('bank', {
+          running: false,
+          state: 'ok',
+          lastSuccess: new Date().toISOString(),
+          count: rows.length,
+          reauthorizationRequired: false,
+        });
       });
     } catch (error) {
       // No raw provider errors: they can contain identifiers and access tokens.
@@ -166,7 +153,6 @@ export function actualImporter(store: Store, config: Config) {
           'Import fehlgeschlagen. Actual-Bankstatus und gegebenenfalls Autorisierung prüfen.',
       });
     } finally {
-      if (api) await api.shutdown().catch(() => undefined);
       busy = false;
     }
   };

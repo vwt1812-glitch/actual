@@ -17,6 +17,7 @@ export type Transaction = Fields & {
   date: string;
   notes?: string;
   account?: string;
+  importedId?: string;
 };
 export type Assignment = {
   responsible: string;
@@ -43,6 +44,7 @@ export type Config = {
     tokenFile?: string;
     startDate: string;
     bankSync: boolean;
+    statementAccount?: string;
   };
 };
 export function normalize(value = ''): string {

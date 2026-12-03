@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Trans } from 'react-i18next';
 
+import { BankFileUpload } from './BankFileUpload.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
 import { UserSettings } from './UserSettings.tsx';
@@ -18,6 +19,7 @@ export function Admin({
   const [plan, setPlan] = useState<unknown>(null);
   return (
     <>
+      <BankFileUpload state={state} busy={busy} run={run} />
       <section>
         <h2>
           <Trans>Umsätze einlesen</Trans>
@@ -34,34 +36,6 @@ export function Admin({
         >
           <Trans>Eingerichteten Actual-Import starten</Trans>
         </button>
-        <label>
-          <Trans>CSV als Rückfalloption</Trans>
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            disabled={busy}
-            onChange={e => {
-              const file = e.target.files?.[0];
-              if (file) {
-                void run(async () => {
-                  const response = await fetch('/api/import/csv', {
-                    method: 'POST',
-                    headers: { 'x-portal-request': '1' },
-                    body: file,
-                  });
-                  const result = await response.json();
-                  if (!response.ok) throw new Error(result.error);
-                });
-              }
-            }}
-          />
-        </label>
-        <p>
-          <Trans>
-            Spalten: id;date;amountCents;payee;notes;iban. CAMT-Dateien können
-            über den vorhandenen Actual-Import eingelesen werden.
-          </Trans>
-        </p>
       </section>
       <section>
         <h2>

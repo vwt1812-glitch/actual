@@ -1,5 +1,15 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Sparkassen-Dateiimport · 3. Dezember 2026
+
+CSV-/PDF-Upload mit persistenter Vorschau, Kontoabgleich, expliziter Buchungsbestätigung, Importhistorie und Wiederholschutz ergänzt. Sparkassen-CSV-Spalten und Kodierungen werden erkannt. PDF-Zeilen bleiben prüfpflichtig; unlesbare Layouts führen zu keinem Import. Die alte technische CSV-Schnittstelle bleibt kompatibel, ist aber nicht mehr der sichtbare Uploadweg.
+
+Das Importjournal verwendet dauerhafte, vom Dateinamen und Zeitraum unabhängige Schlüssel. Identische echte Zahlungen werden als Vorkommen gezählt. Der Test „90 Tage, danach überlappende 28 Tage“ ergibt 21 vorhandene und sieben neue Umsätze. Unterbrochene Actual-Übertragungen, später hinzugekommene Bank-/Handbuchungen, verschiedene Beschreibungen, Kontoänderungen und veraltete Vorschauen werden geprüft. Belegverknüpfungen bleiben beim Auflösen lokaler Zwischen-IDs erhalten.
+
+Die Buchung über Actuals echte additive API wird mit einer vollständig isolierten lokalen Actual-Testdatei geprüft; Netzwerksynchronisation und Unterbrechungen zusätzlich mit einem simulierten Gegenüber. Bankzugänge und produktive Daten bleiben unberührt. Direkte Bankanbindung ist für diesen Dateipfad nicht erforderlich. Die Actual-Übertragung bleibt im ausgelieferten Compose bis zur Einrichtung/Freigabe deaktiviert (`PORTAL_ENABLE_FILE_BOOKING=0`); die private Zuordnung über `actual.statementAccount` schützt das Zielkonto.
+
+Lokal bestehen 35 Portaltests einschließlich der echten lokalen Actual-Buchung, der 90-/28-Tage-Überschneidung, gleicher echter Zahlungen, abgebrochener Übertragung, Belegverknüpfungen, HTTP-Rechten und Herkunftsschutz. Ganze Buchungsstapel werden bei einem ungeklärten späteren Eintrag zurückgerollt; gleichzeitiges Bestätigen derselben Datei ruft die Actual-Buchung nur einmal auf. Der mobile Browserablauf prüft zwei überlappende CSV-Dateien und einen prüfpflichtigen PDF-Upload. Der Linux-Container-Test wurde um eine synthetische Sparkassen-Umsatz-PDF ergänzt; er läuft nach dem Push erneut. Strikte Portal-Typprüfung und Build sowie die Typprüfung der vorhandenen Actual-Workspaces wurden ausgeführt.
+
 ## Branch-Prüfung
 
 Zum Beginn der Arbeit:

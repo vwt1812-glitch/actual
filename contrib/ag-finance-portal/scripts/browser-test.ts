@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 
 import { chromium } from '@playwright/test';
 
+import { bankFileService } from '../src/bank-file-service.ts';
 import { portalServer } from '../src/server.ts';
 import { createStore } from '../src/store.ts';
 const directory = mkdtempSync(join(tmpdir(), 'ag-browser-'));
@@ -32,6 +33,10 @@ const server = portalServer(store, config, {
   origin: 'http://127.0.0.1:5011',
   secure: false,
   publicDir: resolve('dist/public'),
+  bankFiles: bankFileService(store, config, {
+    extract: async () =>
+      `Sparkasse Beispiel\nIBAN: DE02120300000000202051\n03.12.2026 03.12.2026 Demo PDF | SIM-PDF -40,00 EUR`,
+  }),
 });
 server.listen(5011, '127.0.0.1');
 await once(server, 'listening');
@@ -142,6 +147,80 @@ try {
     .getByRole('button', { name: 'Protokoll laden', exact: true })
     .click();
   await page.getByText('document.link', { exact: false }).waitFor();
+  const csvHeader =
+    'Auftragskonto;Buchungstag;Betrag;Begünstigter/Zahlungspflichtiger;Verwendungszweck;Währung\n';
+  const firstRows =
+    'DE02120300000000202051;15.11.2026;-12,34;Demo A;SIM-A;EUR\nDE02120300000000202051;20.11.2026;-20,00;Demo B;SIM-B;EUR\n';
+  const uploadInput = page.getByLabel('Umsatzexport auswählen', {
+    exact: true,
+  });
+  await uploadInput.setInputFiles({
+    name: 'sparkasse-erster-export.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csvHeader + firstRows),
+  });
+  await page
+    .getByRole('heading', { name: /sparkasse-erster-export\.csv/ })
+    .waitFor();
+  await page
+    .getByRole('button', { name: 'Geprüfte Umsätze buchen', exact: true })
+    .click();
+  await page
+    .getByText('2 neu · 0 bereits vorhanden.', { exact: false })
+    .waitFor();
+  await uploadInput.setInputFiles({
+    name: 'sparkasse-ueberlappung.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      csvHeader +
+        firstRows +
+        'DE02120300000000202051;02.12.2026;-30,00;Demo C;SIM-C;EUR\n',
+    ),
+  });
+  await page
+    .getByRole('heading', { name: /sparkasse-ueberlappung\.csv/ })
+    .waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await page.screenshot({
+    path: `${out}/mobile-bank-preview.png`,
+    fullPage: true,
+  });
+  await page
+    .getByRole('button', { name: 'Geprüfte Umsätze buchen', exact: true })
+    .click();
+  await page
+    .getByText('1 neu · 2 bereits vorhanden.', { exact: false })
+    .waitFor();
+  assert.equal(store.transactions().length, 4);
+  await uploadInput.setInputFiles({
+    name: 'sparkasse-umsatz.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4 synthetic bank file'),
+  });
+  await page.getByRole('heading', { name: /sparkasse-umsatz\.pdf/ }).waitFor();
+  assert.equal(
+    await page
+      .getByRole('button', { name: 'Geprüfte Umsätze buchen', exact: true })
+      .isDisabled(),
+    true,
+  );
+  await page
+    .getByLabel('Entscheidung Umsatz 1', { exact: true })
+    .selectOption('new');
+  await page
+    .getByRole('button', { name: 'Geprüfte Umsätze buchen', exact: true })
+    .click();
+  await page
+    .getByText('1 neu · 0 bereits vorhanden.', { exact: false })
+    .waitFor();
+  assert.equal(store.transactions().length, 5);
+  await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(
     await page
       .getByRole('button', { name: 'Konto speichern', exact: true })

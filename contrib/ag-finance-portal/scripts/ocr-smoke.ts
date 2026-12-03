@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { parseSparkassePDF } from '../src/bank-files.ts';
 import { extractFields } from '../src/domain.ts';
 import { extractLocal } from '../src/workers.ts';
 
@@ -102,7 +103,27 @@ try {
     extractFields(await extractLocal(scanPDF, 'application/pdf')).amountCents,
     8490,
   );
-  console.log('Lokaler OCR-Smoke-Test bestanden: Text-PDF, JPEG, Scan-PDF.');
+  const bankPDF = pdf([
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    Buffer.from(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    ),
+    Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
+    stream(
+      Buffer.from(
+        'BT /F1 14 Tf 40 760 Td (Sparkasse Beispiel) Tj 0 -30 Td (IBAN: DE02120300000000202051) Tj 0 -30 Td (01.12.2026 01.12.2026 Buero | SIM-12 -84,90 EUR) Tj ET',
+      ),
+    ),
+  ]);
+  const statement = parseSparkassePDF(
+    await extractLocal(bankPDF, 'application/pdf'),
+  );
+  assert.equal(statement.rows.length, 1);
+  assert.equal(statement.rows[0].amountCents, -8490);
+  console.log(
+    'Lokaler OCR-Smoke-Test bestanden: Text-PDF, JPEG, Scan-PDF und Sparkassen-Umsatz-PDF.',
+  );
 } finally {
   await rm(directory, { recursive: true, force: true });
 }

@@ -259,6 +259,26 @@ details button {
   padding: 20px 0;
   border-bottom: 1px solid var(--line);
 }
+.bank-preview {
+  max-height: 34rem;
+  overflow: auto;
+  margin: 20px 0;
+  border-top: 1px solid var(--line);
+}
+.bank-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.bank-row label {
+  grid-column: 1/-1;
+}
+.bank-row p {
+  font-size: 0.9rem;
+}
 .amount,
 dd {
   font-variant-numeric: tabular-nums;

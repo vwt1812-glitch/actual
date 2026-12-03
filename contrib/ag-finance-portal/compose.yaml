@@ -14,6 +14,7 @@ services:
       TZ: Europe/Berlin
       PORTAL_ORIGIN: ${PORTAL_ORIGIN:-http://127.0.0.1:5010}
       PORTAL_ENABLE_BANK_SYNC: '0'
+      PORTAL_ENABLE_FILE_BOOKING: '0'
       PORTAL_ENABLE_RECEIPT_PUBLISH: '0'
     volumes:
       - portal-data:/data

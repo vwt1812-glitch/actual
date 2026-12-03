@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { allocationPlan } from './allocations.ts';
+import { bankFileService } from './bank-file-service.ts';
+import type { Resolution } from './bank-file-service.ts';
 import { loadConfig } from './config.ts';
 import type { Assignment, Config, Fields } from './domain.ts';
 import { receiptPublisher } from './receipt-api.ts';
@@ -20,11 +22,13 @@ export function portalServer(
     publicDir: string;
     secure: boolean;
     runImport?: () => Promise<void>;
+    bankFiles?: ReturnType<typeof bankFileService>;
   },
 ) {
   const runImport = options.runImport || actualImporter(store, config),
     publish = receiptPublisher(store, config);
   const attempts = new Map<string, { count: number; until: number }>();
+  const bankFiles = options.bankFiles || bankFileService(store, config);
   async function body(
     req: IncomingMessage,
     limit = 1024 * 1024,
@@ -222,6 +226,70 @@ export function portalServer(
         json(res, store.auditLog());
         return;
       }
+      if (path === '/api/bank-files' && req.method === 'GET') {
+        json(res, bankFiles.history());
+        return;
+      }
+      if (path === '/api/bank-files/upload' && req.method === 'POST') {
+        const name = decodeURIComponent(
+          String(req.headers['x-import-name'] || ''),
+        );
+        json(
+          res,
+          await bankFiles.upload(
+            actor,
+            name,
+            await body(req, 10 * 1024 * 1024),
+          ),
+        );
+        return;
+      }
+      if (path === '/api/bank-files/preview' && req.method === 'GET') {
+        json(res, bankFiles.preview(url.searchParams.get('id') || ''));
+        return;
+      }
+      if (path === '/api/bank-files/commit' && req.method === 'POST') {
+        const input = JSON.parse(
+          (await body(req, 3 * 1024 * 1024)).toString(),
+        ) as {
+          id: string;
+          version: number;
+          signature: string;
+          resolutions: Resolution[];
+        };
+        json(
+          res,
+          await bankFiles.commit(
+            actor,
+            input.id,
+            input.version,
+            input.signature,
+            input.resolutions,
+          ),
+        );
+        return;
+      }
+      if (path === '/api/bank-files/retry' && req.method === 'POST') {
+        json(res, await bankFiles.retry(actor));
+        return;
+      }
+      if (path === '/api/bank-files/resolve' && req.method === 'POST') {
+        const input = JSON.parse((await body(req)).toString()) as {
+          key: string;
+          action: 'new' | 'existing';
+          transactionId?: string;
+        };
+        json(
+          res,
+          await bankFiles.resolve(
+            actor,
+            input.key,
+            input.action,
+            input.transactionId,
+          ),
+        );
+        return;
+      }
       if (path === '/api/actual-plan' && req.method === 'GET') {
         const transaction = store.status(
           `actual-source:${url.searchParams.get('transactionId') || ''}`,
@@ -289,7 +357,7 @@ export function portalServer(
       const message =
         error instanceof Error ? error.message : 'Anfrage fehlgeschlagen';
       const safe =
-        /^(Ungültig|Nur |Datei|Beleg|Konflikt|Zuordnung|Umsatz|Teilbetr|Stapel|CSV|Anmeld|Konto|Mindestens|Admin|Actual|Übertragung|Verknüpf|Cent|Betrag|Datum|Anfrage|Veröffentlicht|Finanz|Maximal)/.test(
+        /^(Ungültig|Nur |Datei|Beleg|Konflikt|Zuordnung|Umsatz|Teilbetr|Stapel|CSV|PDF|Import|Anmeld|Konto|Mindestens|Admin|Actual|Übertragung|Verknüpf|Cent|Betrag|Datum|Anfrage|Veröffentlicht|Finanz|Maximal)/.test(
           message,
         )
           ? message

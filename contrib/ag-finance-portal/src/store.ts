@@ -73,8 +73,25 @@ export function createStore(filename: string, config: Config) {
     CREATE TABLE IF NOT EXISTS status(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS jobs(document TEXT PRIMARY KEY REFERENCES documents(id), attempts INTEGER NOT NULL DEFAULT 0, available INTEGER NOT NULL DEFAULT 0, lease INTEGER NOT NULL DEFAULT 0);
     PRAGMA user_version=1;`);
+  let atomicDepth = 0;
   function atomic<T>(fn: () => T): T {
+    if (atomicDepth > 0) {
+      const savepoint = `portal_nested_${atomicDepth}`;
+      db.exec(`SAVEPOINT ${savepoint}`);
+      atomicDepth++;
+      try {
+        const result = fn();
+        db.exec(`RELEASE ${savepoint}`);
+        return result;
+      } catch (error) {
+        db.exec(`ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
+        throw error;
+      } finally {
+        atomicDepth--;
+      }
+    }
     db.exec('BEGIN IMMEDIATE');
+    atomicDepth++;
     try {
       const result = fn();
       db.exec('COMMIT');
@@ -82,6 +99,8 @@ export function createStore(filename: string, config: Config) {
     } catch (e) {
       db.exec('ROLLBACK');
       throw e;
+    } finally {
+      atomicDepth--;
     }
   }
   function audit(
@@ -348,6 +367,77 @@ export function createStore(filename: string, config: Config) {
         db.prepare(
           'INSERT INTO transactions VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
         ).run(t.id, JSON.stringify(t));
+        if (
+          t.importedId &&
+          !t.id.startsWith('bank-file:') &&
+          !t.id.startsWith('csv:')
+        ) {
+          const stubs = db
+            .prepare(
+              "SELECT id,data FROM transactions WHERE id<>? AND json_extract(data,'$.importedId')=? AND (id LIKE 'bank-file:%' OR id LIKE 'csv:%')",
+            )
+            .all(t.id, t.importedId);
+          for (const stub of stubs) {
+            const previous = JSON.parse(String(stub.data)) as Transaction;
+            if (
+              previous.amountCents !== t.amountCents ||
+              previous.date !== t.date
+            ) {
+              throw new Error(
+                'Umsatz: Importschlüssel hat abweichende Buchungsdaten',
+              );
+            }
+            const previousLinks = links().filter(
+              link => link.transactionId === stub.id,
+            );
+            for (const link of previousLinks) {
+              const duplicate = links().find(
+                other =>
+                  other.document === link.document &&
+                  other.transactionId === t.id,
+              );
+              if (duplicate && duplicate.amount !== link.amount) {
+                throw new Error(
+                  'Konflikt: Beleganteile bei Importzusammenführung prüfen',
+                );
+              }
+              if (!duplicate) {
+                db.prepare(
+                  'INSERT INTO links(document,transaction_id,amount) VALUES(?,?,?)',
+                ).run(link.document, t.id, link.amount);
+              }
+            }
+            db.prepare('DELETE FROM links WHERE transaction_id=?').run(
+              String(stub.id),
+            );
+            const total = links()
+              .filter(link => link.transactionId === t.id)
+              .reduce((sum, link) => sum + link.amount, 0);
+            if (total > Math.max(0, -t.amountCents)) {
+              throw new Error(
+                'Konflikt: Belegsumme übersteigt den Actual-Umsatz',
+              );
+            }
+            if (
+              db
+                .prepare(
+                  "SELECT name FROM sqlite_master WHERE type='table' AND name='bank_file_entries'",
+                )
+                .get()
+            ) {
+              db.prepare(
+                "UPDATE bank_file_entries SET transaction_id=?,state='complete' WHERE transaction_id=?",
+              ).run(t.id, String(stub.id));
+            }
+            db.prepare('DELETE FROM transactions WHERE id=?').run(
+              String(stub.id),
+            );
+            audit(actor, 'transactions.stub-resolved', t.id, {
+              previousId: stub.id,
+              importedId: t.importedId,
+            });
+          }
+        }
       }
       audit(actor, 'transactions.import', 'account', { count: rows.length });
     });

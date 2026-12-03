@@ -64,13 +64,37 @@ node dist/server.js
 
 Das Objekt ist der Wert des Felds `actual`. Zusätzlich brauchen die fünf `funds` ihre privaten `categoryId`-Werte für Zuordnungsentwürfe. Geheimnisse ausschließlich als lesbare Secret-Dateien in den Container mounten. Diese Dateien sind nicht Teil des Beispiels und werden nicht angefordert. Für den Receipt-Token ist eine berechtigte Actual-Sitzung nötig; die unveränderte Receipt-API unterstützt hier nicht automatisch die neuen Budget-API-Keys. Ablauf und Widerruf führen zu einem sichtbaren Fehler.
 
-## Bank-Synchronisation und Rückfalloption
+## Sparkassen-Export hochladen und buchen
+
+Unter **Verwaltung → Sparkassen-Umsätze hochladen** kann ein Admin einen CSV- oder PDF-Umsatzexport auswählen. Der Upload allein bucht noch nichts: Die Vorschau trennt neue, bereits vorhandene und zu prüfende Umsätze. **Geprüfte Umsätze buchen** übernimmt die bestätigten Zeilen dauerhaft. Gespeicherte Importe können später wieder geöffnet werden; Originaldatei, Prüfsumme, Entscheidungen und Importschlüssel liegen in derselben gesicherten SQLite-Datenbank wie die Belege.
+
+CSV-CAMT und klassische Sparkassen-CSV-Varianten werden anhand der Spaltennamen erkannt, unabhängig von deren Reihenfolge. Unterstützt sind Semikolon, Tab oder korrekt zitierte Komma-Dateien, UTF-8, Windows-1252 und UTF-16LE. Deutsche Komma-/Tausenderbeträge werden ohne Fließkomma-Rundung in Cent umgewandelt. Eigene Kontonummer/IBAN, Buchungsdatum, Betrag, Empfänger und Verwendungszweck müssen erkennbar sein. Gemischte Konten, Fremdwährungen, vorgemerkte Umsätze und beschädigte Zeilen führen zum Abbruch, bevor etwas gebucht wird. Die Oberfläche benötigt keine manuelle Auswahl des CSV-Unterformats.
+
+PDFs werden ausschließlich lokal mit Poppler/Tesseract gelesen. Unterstützt werden Umsatzübersichten mit vollständigem Buchungsdatum, eindeutigem Betrag und erkennbarem eigenen Konto. **Jede neue PDF-Zeile muss ausdrücklich geprüft werden.** Nicht eindeutig lesbare oder nicht unterstützte Layouts werden abgewiesen; dann den CSV-Export verwenden. Aus einem unvollständig erkannten PDF wird keine teilweise automatische Buchung erzeugt. Salden und Überträge sind keine Umsatzzeilen. Bank-PDFs gehören in diesen Umsatzupload, Rechnungs-PDFs weiterhin in den Belegeingang.
+
+### Überschneidungen und Wiederholungen
+
+Der Abgleich hängt nicht von Dateiname, Uploadzeitpunkt, Exportreihenfolge oder Zeitraum ab. Verwendet werden das eigene Konto, Buchungsdatum, vorzeichenbehafteter Centbetrag, normalisierte Empfänger-/Verwendungszweckdaten und Gegenkonto; echte eindeutige Bankreferenzen werden berücksichtigt. Ohne Bank-ID werden mehrere identische Zeilen als getrennte Vorkommen gezählt. Zwei tatsächlich gleichlautende Zahlungen am selben Tag bleiben deshalb zwei Zahlungen. Wiederholte vollständige Tages-/Zeitraumexporte erkennen diese Anzahl wieder.
+
+Getestetes Beispiel: Ein erster Export enthält 90 Tage. Der zweite Export eine Woche später enthält 28 Tage, davon 21 schon bekannte und sieben neue. Ergebnis: **21 Duplikate übersprungen, sieben neue Buchungen**, insgesamt 97 statt 118 Umsätze. Derselbe Upload mit anderem Dateinamen bucht ebenfalls nichts erneut. Bei Ausschnitten einzelner identischer Zahlungen ohne Bank-ID lässt sich aus den Daten allein nicht unterscheiden, welche gemeint ist; vollständige Zeitraumexporte verwenden.
+
+Bereits vorhandene manuelle oder direkt synchronisierte Actual-Umsätze werden vor dem Hinzufügen verglichen. Eindeutige Übereinstimmungen werden übernommen. Derselbe Tag/Betrag mit abweichenden Beschreibungen, umbenannten Empfängern oder Unterschieden zwischen PDF und CSV wird zum **Prüffall**: vorhandene Buchung auswählen, ausdrücklich eine weitere eigenständige Zahlung bestätigen oder Zeile überspringen. Unterschiedliche Zahlungen werden nicht allein wegen desselben Betrags zusammengelegt. Vorhandene Kategorien, Splits und Positivlisten-Tags werden durch die Dateibuchung nicht überschrieben.
+
+### Übertragung in Actual ohne direkte Bankanbindung
+
+Eine Enable-Banking-Verbindung ist für diesen Weg nicht nötig. Für die Übertragung in das bereits eingerichtete Actual-Konto werden dessen bestehende API-Verbindung und lokales Secret verwendet. In der privaten `actual`-Konfiguration zusätzlich `statementAccount` auf die im Export angegebene **eigene** IBAN/Kontonummer setzen; dieser Wert wird nicht ins Repository übernommen. Nach Freigabe `PORTAL_ENABLE_FILE_BOOKING=1` aktivieren. Compose liefert den Wert weiterhin mit `0` aus. Ohne aktivierte Verbindung werden die Buchungen im Portal erfasst und als noch nicht nach Actual übertragen angezeigt.
+
+Die Übertragung nutzt Actuals additive `addTransactions`-API nach dem eigenen strikten Abgleich, mit einem stabilen `imported_id` je tatsächlichem Vorkommen. Es wird kein unkontrollierter unscharfer Import auf die Datei angewendet. Vor jedem Hinzufügen werden die aktuellen Actual-Umsätze erneut gelesen; ein inzwischen aufgetauchter unklarer Treffer hält die Übertragung zur Prüfung an. Ein Neustart oder Fehler nach Annahme durch Actual wird anhand des gespeicherten Importschlüssels abgeglichen, bevor eine Buchung erneut angelegt werden könnte. **Ausstehende Übertragung erneut versuchen** setzt den Vorgang fort. Bereits verknüpfte Belege ziehen beim Wechsel von der lokalen Import-ID zur Actual-ID mit um. Auch ein planmäßiger Actual-Leseimport löst solche lokalen Zwischenstände anhand des Importschlüssels auf, damit sie nicht doppelt in den Portal-Summen auftauchen.
+
+Genau eine Portal-Replik verwenden. Der Schutz deckt wiederholte und konkurrierende Uploads in diesem Portal sowie erneut versuchte Übertragungen ab. Unabhängige externe Programme können gleichzeitig eigene Buchungen in Actual erzeugen; da Actual keine serverweite Eindeutigkeitsgarantie für externe Importschlüssel bietet, darf keine zweite unabhängige Datei-Buchungsautomatik parallel laufen. Unklare bestehende Treffer werden nicht durch Änderungen oder Löschungen bereinigt, sondern manuell zugeordnet.
+
+## Direkte Bank-Synchronisation und ältere Rückfalloption
 
 Ohne `actual` findet kein Netzwerkzugriff statt. Mit eingerichteter Konfiguration werden alle sechs Stunden vorhandene Actual-Umsätze gelesen; ein Admin kann diesen Leseimport auch anstoßen. Stabile Actual-Transaktions-IDs dienen als Import-Schlüssel. Wiederholung aktualisiert denselben Datensatz. Änderungen, die bestätigte Belegbeträge unterschreiten, brechen die Importtransaktion ab. Vorhandene Umsätze bleiben bei Fehlern erhalten. Status enthält letzten Erfolg, letzten Versuch und einen Reautorisierungshinweis, wenn die Fehlermeldung darauf deutet; keine feste Bank-Frist wird erfunden.
 
 Der zusätzliche Aufruf von Actuals `runBankSync({accountId})` ist nur aktiv, wenn sowohl `actual.bankSync=true` als auch `PORTAL_ENABLE_BANK_SYNC=1` gesetzt sind. Er verwendet die vorhandene Enable-Banking-Verbindung; das Portal bietet keine Zahlungsfunktion. Die Einrichtung für das Geschäftskonto der Sparkasse Nürnberg und deren Bedingungen müssen separat bestätigt werden. Noch keine tatsächliche Bankverbindung getestet. Die gepinnte API-Version 26.10.0 muss vor Freigabe gegen die tatsächlich eingesetzte Actual-Version getestet werden; es gibt keinen automatischen Produktiv-Versionswechsel.
 
-CSV im Portal nutzt UTF-8 und Semikolon:
+Die ältere technische CSV-Schnittstelle `/api/import/csv` bleibt für bestehende Integrationen erhalten. Sie wird nicht mehr als Upload in der Oberfläche angeboten und ersetzt den neuen Sparkassen-Import nicht. Ihr altes technisches Schema ist:
 
 ```csv
 id;date;amountCents;payee;notes;iban
