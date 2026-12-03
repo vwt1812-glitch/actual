@@ -1,5 +1,11 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Fortlaufende Monatszuschüsse · 3. Dezember 2026
+
+Klarstellung umgesetzt: Nur Mai bis November 2026 wurde einmalig rückwirkend im November ausgezahlt; ab Dezember erfolgt die Förderung laufend monatlich. Eine Kalenderregel ergänzt neue Fördermonate beim Monatswechsel nach Europe/Berlin ohne Konfigurationspflege oder Serverneustart. Vorhandene Zeitraum-Schlüssel und Zahlungszuordnungen bleiben erhalten. Erwartete Monatsmittel erzeugen keine tatsächlichen Zahlungseingänge. Zeitzonenwechsel, Jahreswechsel, Monatsfortschritt und Wiederöffnen bestätigter Zuordnungen werden mit einer kontrollierten Testuhr geprüft. Die lokale Testkonfiguration wurde nach Sicherung um die Regel ergänzt; produktive Dienste bleiben unverändert.
+
+46 Portaltests erfolgreich, strikter Build und Typprüfung erfolgreich. Im Browser wird der Jahreswechsel simuliert: Januar erscheint nach Aktualisieren, Mai–November und Dezember bleiben bestätigt, und es entsteht kein zusätzlicher Kontoumsatz.
+
 ## Zuschuss Dezember 2026 · 3. Dezember 2026
 
 Dezember 2026 als separaten Fördermonat mit 5.368 EUR ergänzt. Aufteilung unverändert: Politbande 2.000 EUR, Linke Liste 1.000 EUR, Tierschutzpartei 1.000 EUR, PIRATEN & Humanisten e.V. 1.000 EUR und AG Allgemein 368 EUR. Die Sammelzahlung für Mai bis November bleibt getrennt. Zahlungsauswahl ist je Förderzeitraum unabhängig; dieselbe Buchung kann nicht beide Zeiträume zugleich decken. Die lokale Testkonfiguration wurde nach einer Sicherung ergänzt, bestehende Umsätze und Zuschusszuordnungen bleiben erhalten. Keine echte Zahlung automatisch zugeordnet. Browserfluss mit beiden Förderzeiträumen erfolgreich geprüft.

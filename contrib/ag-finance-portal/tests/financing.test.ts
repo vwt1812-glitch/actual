@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { grantMonths, isBankFee, validateConfig } from '../src/domain.ts';
+import {
+  grantMonths,
+  grantSchedule,
+  isBankFee,
+  validateConfig,
+} from '../src/domain.ts';
 import type { Config, Transaction } from '../src/domain.ts';
 import { createStore } from '../src/store.ts';
 
@@ -13,7 +18,9 @@ const config = JSON.parse(
 ) as Config;
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'ag-financing-'));
-  const store = createStore(join(directory, 'portal.sqlite'), config);
+  const store = createStore(join(directory, 'portal.sqlite'), config, {
+    now: () => new Date('2026-12-03T12:00:00Z'),
+  });
   store.addUser('Admin', 'admin', 'agGeneral', 'test-admin-password-2026');
   const admin = store.users()[0];
   return {
@@ -116,6 +123,84 @@ void test('December funding is a separate monthly allocation and cannot reuse th
     assert.equal(f.store.transactions().length, 2);
   } finally {
     f.close();
+  }
+});
+void test('recurring monthly grants follow Berlin month boundaries and preserve the December key', () => {
+  const december = grantSchedule(config, new Date('2026-12-31T22:59:59Z'));
+  assert.deepEqual(
+    december.map(period => period.key),
+    ['city-2026-may-nov', 'city-2026-dec'],
+  );
+  const january = grantSchedule(config, new Date('2026-12-31T23:00:00Z'));
+  assert.equal(january.length, 3);
+  assert.deepEqual(january[2], {
+    key: 'recurring:2027-01',
+    from: '2027-01',
+    through: '2027-01',
+  });
+  const april = grantSchedule(config, new Date('2027-03-31T22:00:00Z'));
+  assert.equal(april.at(-1)?.from, '2027-04');
+  assert.equal(new Set(april.map(period => period.from)).size, april.length);
+  assert.throws(
+    () => validateConfig({ ...config, grantRecurringFrom: '2026-11' }),
+    /überschneiden/,
+  );
+  assert.throws(
+    () => validateConfig({ ...config, grantRecurringFrom: '2026-13' }),
+    /Finanzierungszeitraum/,
+  );
+});
+void test('new months appear without a restart or fabricated income and confirmed monthly payments persist', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ag-recurring-grants-'));
+  const filename = join(directory, 'portal.sqlite');
+  let now = new Date('2026-12-20T12:00:00Z');
+  const store = createStore(filename, config, { now: () => now });
+  try {
+    store.addUser(
+      'Admin',
+      'admin',
+      'agGeneral',
+      'test-recurring-password-2026',
+    );
+    const admin = store.users()[0];
+    assert.equal(store.financing().periods.length, 2);
+    now = new Date('2027-01-05T12:00:00Z');
+    const january = store.financing().periods[2];
+    assert.equal(january.expectedCents, 536800);
+    assert.equal(january.receivedCents, 0);
+    assert.equal(store.transactions().length, 0);
+    const payment: Transaction = {
+      id: 'january',
+      date: '2027-01-02',
+      amountCents: 536800,
+    };
+    store.importTransactions('test', [payment]);
+    store.setFinancialRule(
+      admin,
+      payment.id,
+      payment,
+      store.financing().version,
+      { period: january.key },
+    );
+    now = new Date('2027-02-01T12:00:00Z');
+    const periods = store.financing().periods;
+    assert.equal(periods.length, 4);
+    assert.equal(periods[2].remainingCents, 0);
+    assert.deepEqual(periods[2].transactionIds, ['january']);
+    assert.equal(periods[3].expectedCents, 536800);
+    assert.equal(periods[3].receivedCents, 0);
+    assert.equal(store.transactions().length, 1);
+    assert.deepEqual(store.report(2026), []);
+  } finally {
+    store.db.close();
+  }
+  const reopened = createStore(filename, config, { now: () => now });
+  try {
+    assert.equal(reopened.financing().periods[2].remainingCents, 0);
+    assert.equal(reopened.financing().periods[3].receivedCents, 0);
+  } finally {
+    reopened.db.close();
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 void test('grant assignment rejects stale views, excess funding and non-admin writes', () => {

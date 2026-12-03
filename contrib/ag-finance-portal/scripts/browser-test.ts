@@ -11,7 +11,10 @@ import { portalServer } from '../src/server.ts';
 import { createStore } from '../src/store.ts';
 const directory = mkdtempSync(join(tmpdir(), 'ag-browser-'));
 const config = JSON.parse(readFileSync('config.example.json', 'utf8'));
-const store = createStore(join(directory, 'test.sqlite'), config);
+let fundingDate = new Date('2026-12-03T12:00:00Z');
+const store = createStore(join(directory, 'test.sqlite'), config, {
+  now: () => fundingDate,
+});
 for (let i = 0; i < 5; i++) {
   store.addUser(
     `Demo ${i + 1}`,
@@ -291,6 +294,16 @@ try {
     .getByRole('button', { name: 'Zuschusszuordnung lösen', exact: true })
     .waitFor();
   assert.equal(store.financing().periods[1].remainingCents, 0);
+  fundingDate = new Date('2026-12-31T23:00:00Z');
+  await page
+    .getByRole('button', { name: 'Aktualisieren', exact: true })
+    .click();
+  await page
+    .getByRole('group', { name: '2027-01 – 2027-01', exact: true })
+    .waitFor();
+  assert.equal(store.financing().periods[2].expectedCents, 536800);
+  assert.equal(store.financing().periods[2].receivedCents, 0);
+  assert.equal(store.transactions().length, 8);
   assert.equal(
     store.fundExpenses(2026).find(f => f.key === 'agGeneral')?.spentCents,
     1190,

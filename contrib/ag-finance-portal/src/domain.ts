@@ -36,6 +36,7 @@ export type Config = {
   }[];
   grantMonthlyCents: number;
   grantPeriods?: { key: string; from: string; through: string }[];
+  grantRecurringFrom?: string;
   bankFees?: { fund: string; costTag: string };
   sharedWeights: [string, number][];
   costTags: { tag: string; label: string; status: string }[];
@@ -85,6 +86,21 @@ export function validateConfig(config: Config): Config {
       months.add(month);
     }
   }
+  const recurringFrom = config.grantRecurringFrom;
+  if (recurringFrom) {
+    grantMonths(recurringFrom, recurringFrom);
+    if (
+      (config.grantPeriods || []).some(
+        period =>
+          period.key.startsWith('recurring:') ||
+          (period.through >= recurringFrom && period.from !== period.through),
+      )
+    ) {
+      throw new Error(
+        'Finanzierungszeiträume überschneiden sich mit den monatlichen Zuschüssen',
+      );
+    }
+  }
   if (
     config.bankFees &&
     (!config.funds.some(f => f.key === config.bankFees?.fund) ||
@@ -131,6 +147,35 @@ export function grantMonths(from: string, through: string): string[] {
         : `${year}-${String(value + 1).padStart(2, '0')}`;
   }
   return months;
+}
+export function grantSchedule(config: Config, now = new Date()) {
+  const periods = [...(config.grantPeriods || [])];
+  const from = config.grantRecurringFrom;
+  if (!from) return periods;
+  // The funding calendar follows the AG's local month, including when the
+  // container itself uses UTC. Payment dates never determine the funding month.
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(now);
+  const through = `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}`;
+  grantMonths(from, from);
+  grantMonths(through, through);
+  for (let month = from; month <= through;) {
+    // Keep an existing explicit single-month key (and any confirmed payment).
+    if (
+      !periods.some(period => period.from === month && period.through === month)
+    ) {
+      periods.push({ key: `recurring:${month}`, from: month, through: month });
+    }
+    const [year, value] = month.split('-').map(Number);
+    month =
+      value === 12
+        ? `${year + 1}-01`
+        : `${year}-${String(value + 1).padStart(2, '0')}`;
+  }
+  return periods.sort((a, b) => a.from.localeCompare(b.from));
 }
 export function isBankFee(transaction: Transaction): boolean {
   if (transaction.amountCents >= 0) return false;

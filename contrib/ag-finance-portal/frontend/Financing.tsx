@@ -40,6 +40,23 @@ export function Financing({
       <h2>
         <Trans>Stadtzuschüsse und Bankgebühren</Trans>
       </h2>
+      {state.config.grantRecurringFrom && (
+        <p>
+          <Trans>Laufender Monatszuschuss ab</Trans>{' '}
+          {state.config.grantRecurringFrom}:{' '}
+          {euro(
+            state.config.funds.reduce(
+              (sum, fund) => sum + fund.monthlyCents,
+              0,
+            ),
+          )}{' '}
+          <Trans>
+            pro Monat. Neue Fördermonate erscheinen automatisch mit
+            Monatsbeginn. Zahlungseingänge werden weiterhin anhand der
+            importierten Buchungen bestätigt.
+          </Trans>
+        </p>
+      )}
       {state.financing.periods.map(period => (
         <div
           key={period.key}
@@ -49,6 +66,11 @@ export function Financing({
           <h3>
             {period.from} – {period.through}
           </h3>
+          {period.from === '2026-05' && period.through === '2026-11' && (
+            <p>
+              <Trans>Einmalige rückwirkende Zahlung im November 2026.</Trans>
+            </p>
+          )}
           <p>
             {period.months.length} <Trans>Monate · Erwarteter Zuschuss:</Trans>{' '}
             {euro(period.expectedCents)}

@@ -13,6 +13,7 @@ import {
   candidates,
   cents,
   grantMonths,
+  grantSchedule,
   isBankFee,
   splitShared,
   validateFields,
@@ -66,7 +67,11 @@ export function mimeOf(data: Buffer): string {
   }
   throw new Error('Nur PDF, PNG und JPEG sind zugelassen');
 }
-export function createStore(filename: string, config: Config) {
+export function createStore(
+  filename: string,
+  config: Config,
+  options: { now?: () => Date } = {},
+) {
   mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(filename);
   chmodSync(filename, 0o600);
@@ -591,6 +596,7 @@ export function createStore(filename: string, config: Config) {
       users: users(),
       config: {
         testMode: config.testMode === true,
+        grantRecurringFrom: config.grantRecurringFrom,
         funds: config.funds.map(({ key, name, monthlyCents }) => ({
           key,
           name,
@@ -754,32 +760,34 @@ export function createStore(filename: string, config: Config) {
           )
           .get()?.version,
       ),
-      periods: (config.grantPeriods || []).map(period => {
-        const months = grantMonths(period.from, period.through);
-        const selected = payments
-          .filter(p => p.period === period.key)
-          .map(p => txs.find(t => t.id === p.transaction_id))
-          .filter((t): t is Transaction => !!t);
-        const receivedCents = selected.reduce(
-          (sum, t) => sum + t.amountCents,
-          0,
-        );
-        const expectedCents = months.length * config.grantMonthlyCents;
-        return {
-          ...period,
-          months,
-          expectedCents,
-          receivedCents,
-          remainingCents: expectedCents - receivedCents,
-          transactionIds: selected.map(t => t.id),
-          funds: config.funds.map(f => ({
-            key: f.key,
-            name: f.name,
-            monthlyCents: f.monthlyCents,
-            periodCents: f.monthlyCents * months.length,
-          })),
-        };
-      }),
+      periods: grantSchedule(config, options.now?.() || new Date()).map(
+        period => {
+          const months = grantMonths(period.from, period.through);
+          const selected = payments
+            .filter(p => p.period === period.key)
+            .map(p => txs.find(t => t.id === p.transaction_id))
+            .filter((t): t is Transaction => !!t);
+          const receivedCents = selected.reduce(
+            (sum, t) => sum + t.amountCents,
+            0,
+          );
+          const expectedCents = months.length * config.grantMonthlyCents;
+          return {
+            ...period,
+            months,
+            expectedCents,
+            receivedCents,
+            remainingCents: expectedCents - receivedCents,
+            transactionIds: selected.map(t => t.id),
+            funds: config.funds.map(f => ({
+              key: f.key,
+              name: f.name,
+              monthlyCents: f.monthlyCents,
+              periodCents: f.monthlyCents * months.length,
+            })),
+          };
+        },
+      ),
       fees: txs
         .filter(t => t.amountCents < 0)
         .map(transaction => ({
