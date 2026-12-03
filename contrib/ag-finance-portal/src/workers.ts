@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-// oxlint-disable-next-line actual/no-extraneous-dependencies -- The integration is declared in optionalDependencies and loaded only when configured.
 import type * as ActualAPI from '@actual-app/api';
 
 import { extractFields, validateFields } from './domain.ts';

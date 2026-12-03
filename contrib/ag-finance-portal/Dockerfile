@@ -1,4 +1,5 @@
 FROM node:24.14.0-bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund

@@ -11,6 +11,7 @@
     "users": "node src/users.ts"
   },
   "dependencies": {
+    "@actual-app/api": "26.10.0",
     "i18next": "^25.7.2",
     "react": "19.2.0",
     "react-dom": "19.2.0",
@@ -23,9 +24,6 @@
     "@types/react-dom": "19.2.3",
     "esbuild": "0.27.0",
     "typescript": "5.9.3"
-  },
-  "optionalDependencies": {
-    "@actual-app/api": "26.10.0"
   },
   "engines": {
     "node": ">=24.14.0"

@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { extractFields } from '../src/domain.ts';
 import { extractLocal } from '../src/workers.ts';
+
+// Ensure the Actual adapter's native SQLite dependency also loads in the final
+// runtime image; no budget or server connection is opened.
+const require = createRequire(import.meta.url);
+const requireAPI = createRequire(require.resolve('@actual-app/api'));
+const SQLite = requireAPI('better-sqlite3') as new (filename: string) => {
+  prepare: (sql: string) => { get: () => unknown };
+  close: () => void;
+};
+const database = new SQLite(':memory:');
+assert.deepEqual(database.prepare('SELECT 1 AS ok').get(), { ok: 1 });
+database.close();
 
 // Valid, entirely synthetic fixtures; no customer documents or networking.
 function pdf(objects: Buffer[]): Buffer {
