@@ -1,5 +1,9 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Zuschuss Dezember 2026 · 3. Dezember 2026
+
+Dezember 2026 als separaten Fördermonat mit 5.368 EUR ergänzt. Aufteilung unverändert: Politbande 2.000 EUR, Linke Liste 1.000 EUR, Tierschutzpartei 1.000 EUR, PIRATEN & Humanisten e.V. 1.000 EUR und AG Allgemein 368 EUR. Die Sammelzahlung für Mai bis November bleibt getrennt. Zahlungsauswahl ist je Förderzeitraum unabhängig; dieselbe Buchung kann nicht beide Zeiträume zugleich decken. Die lokale Testkonfiguration wurde nach einer Sicherung ergänzt, bestehende Umsätze und Zuschusszuordnungen bleiben erhalten. Keine echte Zahlung automatisch zugeordnet. Browserfluss mit beiden Förderzeiträumen erfolgreich geprüft.
+
 ## Sparkassen-CSV aus dem Praxistest · 3. Dezember 2026
 
 Die bereitgestellte Originaldatei zeigte ein zusätzliches leeres Abschlussfeld in allen Umsatzzeilen, das in der Kopfzeile fehlt. Der Parser akzeptiert jetzt genau dieses zusätzliche Leerfeld; zusätzliche Inhalte und fehlende Spalten bleiben Fehler. Gemischte Dateien mit gebuchten und vorgemerkten Umsätzen liefern eine Vorschau der gebuchten Umsätze mit einem ausdrücklichen Hinweis auf ausgelassene Vormerkungen. Eine spätere endgültige Buchung wird beim erneuten Export einmal übernommen. Die Prüfungen für eigene Konten, EUR, Datums-/Betragswerte und Doppelimporte bleiben erhalten. Die Originaldatei wurde nur lokal geprüft und nicht ins Repository übernommen. Regressionstests verwenden ausschließlich synthetische Daten mit derselben Spaltenstruktur.

@@ -14,7 +14,7 @@ export function Financing({
   busy?: boolean;
   run?: (work: () => Promise<unknown>) => Promise<void>;
 }) {
-  const [income, setIncome] = useState('');
+  const [incomes, setIncomes] = useState<Record<string, string>>({});
   const [expense, setExpense] = useState('');
   const admin = state.user.role === 'admin' && !!run;
   function save(
@@ -30,7 +30,7 @@ export function Financing({
           version: state.financing.version,
           rule,
         });
-        setIncome('');
+        setIncomes({});
         setExpense('');
       });
     }
@@ -41,7 +41,11 @@ export function Financing({
         <Trans>Stadtzuschüsse und Bankgebühren</Trans>
       </h2>
       {state.financing.periods.map(period => (
-        <div key={period.key}>
+        <div
+          key={period.key}
+          role="group"
+          aria-label={`${period.from} – ${period.through}`}
+        >
           <h3>
             {period.from} – {period.through}
           </h3>
@@ -90,8 +94,10 @@ export function Financing({
                 <Trans>Eingegangenen Stadtzuschuss auswählen</Trans>
                 <select
                   aria-label={t('Eingegangenen Stadtzuschuss auswählen')}
-                  value={income}
-                  onChange={event => setIncome(event.target.value)}
+                  value={incomes[period.key] || ''}
+                  onChange={event =>
+                    setIncomes({ ...incomes, [period.key]: event.target.value })
+                  }
                 >
                   <option value="">
                     <Trans>Bitte wählen</Trans>
@@ -112,8 +118,10 @@ export function Financing({
                 </select>
               </label>
               <button
-                disabled={busy || !income}
-                onClick={() => save(income, { period: period.key })}
+                disabled={busy || !incomes[period.key]}
+                onClick={() =>
+                  save(incomes[period.key], { period: period.key })
+                }
               >
                 <Trans>Zahlung diesem Förderzeitraum zuordnen</Trans>
               </button>

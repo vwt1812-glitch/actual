@@ -232,7 +232,7 @@ try {
     mimeType: 'text/csv',
     buffer: Buffer.from(
       csvHeader +
-        'DE02120300000000202051;15.11.2026;37576,00;Stadt Beispiel;Zuschuss Mai bis November 2026;EUR\nDE02120300000000202051;30.11.2026;-11,90;Sparkasse;Kontofuehrungsgebuehren November;EUR\n',
+        'DE02120300000000202051;15.11.2026;37576,00;Stadt Beispiel;Zuschuss Mai bis November 2026;EUR\nDE02120300000000202051;30.11.2026;-11,90;Sparkasse;Kontofuehrungsgebuehren November;EUR\nDE02120300000000202051;01.12.2026;5368,00;Stadt Beispiel;Zuschuss Dezember 2026;EUR\n',
     ),
   });
   await page
@@ -242,13 +242,33 @@ try {
     .getByRole('button', { name: 'Geprüfte Umsätze buchen', exact: true })
     .click();
   await page
-    .getByText('2 neu · 0 bereits vorhanden.', { exact: false })
+    .getByText('3 neu · 0 bereits vorhanden.', { exact: false })
     .waitFor();
   const payment = store.transactions().find(t => t.amountCents === 3757600)!;
-  await page
+  const decemberPayment = store
+    .transactions()
+    .find(t => t.amountCents === 536800)!;
+  const mayNovember = page.getByRole('group', {
+    name: '2026-05 – 2026-11',
+    exact: true,
+  });
+  const december = page.getByRole('group', {
+    name: '2026-12 – 2026-12',
+    exact: true,
+  });
+  await december
+    .getByLabel('Eingegangenen Stadtzuschuss auswählen', { exact: true })
+    .selectOption(decemberPayment.id);
+  await mayNovember
     .getByLabel('Eingegangenen Stadtzuschuss auswählen', { exact: true })
     .selectOption(payment.id);
-  await page
+  assert.equal(
+    await december
+      .getByLabel('Eingegangenen Stadtzuschuss auswählen', { exact: true })
+      .inputValue(),
+    decemberPayment.id,
+  );
+  await mayNovember
     .getByRole('button', {
       name: 'Zahlung diesem Förderzeitraum zuordnen',
       exact: true,
@@ -258,6 +278,19 @@ try {
     .getByRole('button', { name: 'Zuschusszuordnung lösen', exact: true })
     .waitFor();
   assert.equal(store.financing().periods[0].remainingCents, 0);
+  await december
+    .getByLabel('Eingegangenen Stadtzuschuss auswählen', { exact: true })
+    .selectOption(decemberPayment.id);
+  await december
+    .getByRole('button', {
+      name: 'Zahlung diesem Förderzeitraum zuordnen',
+      exact: true,
+    })
+    .click();
+  await december
+    .getByRole('button', { name: 'Zuschusszuordnung lösen', exact: true })
+    .waitFor();
+  assert.equal(store.financing().periods[1].remainingCents, 0);
   assert.equal(
     store.fundExpenses(2026).find(f => f.key === 'agGeneral')?.spentCents,
     1190,

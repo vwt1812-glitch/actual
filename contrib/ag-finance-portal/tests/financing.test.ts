@@ -65,6 +65,59 @@ void test('May–November 2026 has seven monthly allocations, independent of pay
     f.close();
   }
 });
+void test('December funding is a separate monthly allocation and cannot reuse the May–November payment', () => {
+  const f = fixture();
+  try {
+    const [mayNovember, december] = f.store.financing().periods;
+    assert.equal(december.expectedCents, 536800);
+    assert.deepEqual(
+      december.funds.map(fund => fund.periodCents),
+      [200000, 100000, 100000, 100000, 36800],
+    );
+    const payments: Transaction[] = [
+      { id: 'may-november', date: '2026-11-15', amountCents: 3757600 },
+      { id: 'december', date: '2026-12-01', amountCents: 536800 },
+    ];
+    f.store.importTransactions('test', payments);
+    f.store.setFinancialRule(
+      f.admin,
+      payments[0].id,
+      payments[0],
+      f.store.financing().version,
+      { period: mayNovember.key },
+    );
+    assert.throws(
+      () =>
+        f.store.setFinancialRule(
+          f.admin,
+          payments[0].id,
+          payments[0],
+          f.store.financing().version,
+          { period: december.key },
+        ),
+      /überschreitet/,
+    );
+    f.store.setFinancialRule(
+      f.admin,
+      payments[1].id,
+      payments[1],
+      f.store.financing().version,
+      { period: december.key },
+    );
+    const periods = f.store.financing().periods;
+    assert.deepEqual(
+      periods.map(period => period.remainingCents),
+      [0, 0],
+    );
+    assert.deepEqual(
+      periods.map(period => period.transactionIds),
+      [['may-november'], ['december']],
+    );
+    assert.equal(f.store.transactions().length, 2);
+  } finally {
+    f.close();
+  }
+});
 void test('grant assignment rejects stale views, excess funding and non-admin writes', () => {
   const f = fixture();
   try {

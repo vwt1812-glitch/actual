@@ -1,7 +1,8 @@
 {
   "grantMonthlyCents": 536800,
   "grantPeriods": [
-    { "key": "city-2026-may-nov", "from": "2026-05", "through": "2026-11" }
+    { "key": "city-2026-may-nov", "from": "2026-05", "through": "2026-11" },
+    { "key": "city-2026-dec", "from": "2026-12", "through": "2026-12" }
   ],
   "bankFees": { "fund": "agGeneral", "costTag": "bankgebuehren" },
   "funds": [
