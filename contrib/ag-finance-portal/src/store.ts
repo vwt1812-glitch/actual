@@ -12,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   candidates,
   cents,
+  grantCalendarMonth,
   grantMonths,
   grantSchedule,
   isBankFee,
@@ -25,6 +26,8 @@ import type {
   Transaction,
   User,
 } from './domain.ts';
+import { virtualLedger } from './ledger.ts';
+import type { Repayment } from './ledger.ts';
 
 export type Document = {
   id: string;
@@ -82,6 +85,7 @@ export function createStore(
     CREATE TABLE IF NOT EXISTS transactions(id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS grant_payments(transaction_id TEXT PRIMARY KEY REFERENCES transactions(id), period TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS fee_overrides(transaction_id TEXT PRIMARY KEY REFERENCES transactions(id), is_fee INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS repayments(transaction_id TEXT REFERENCES transactions(id),year INTEGER NOT NULL,fund TEXT NOT NULL,amount INTEGER NOT NULL,PRIMARY KEY(transaction_id,fund));
     CREATE TABLE IF NOT EXISTS links(document TEXT REFERENCES documents(id), transaction_id TEXT REFERENCES transactions(id), amount INTEGER NOT NULL, PRIMARY KEY(document,transaction_id));
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, detail TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS status(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -224,7 +228,12 @@ export function createStore(
       .all()
       .map(document);
   }
-  function upload(actor: User, name: string, data: Buffer) {
+  function upload(
+    actor: User,
+    name: string,
+    data: Buffer,
+    assignment?: Assignment,
+  ) {
     if (
       !data.length ||
       data.length > 10 * 1024 * 1024 ||
@@ -245,6 +254,22 @@ export function createStore(
       const old = db.prepare('SELECT id FROM documents WHERE hash=?').get(hash);
       if (old) return { id: String(old.id), duplicate: true };
       if (
+        assignment &&
+        assignment.kind !== 'shared' &&
+        (assignment.kind === 'general' ||
+          assignment.fund === config.funds[4].key) &&
+        accounts(
+          assignment.budgetYear ||
+            Number(
+              grantCalendarMonth(options.now?.() || new Date()).slice(0, 4),
+            ),
+        ).accounts[4].availableCents <= 0
+      ) {
+        throw new Error(
+          'Zuordnung: AG Allgemein hat kein verfügbares Guthaben; anderen Kostenträger wählen',
+        );
+      }
+      if (
         Number(
           db
             .prepare(
@@ -263,6 +288,7 @@ export function createStore(
       ).run(id, actor.id, name, mime, hash, data);
       db.prepare('INSERT INTO jobs(document) VALUES(?)').run(id);
       audit(actor.id, 'document.upload', id, { name, hash });
+      if (assignment) update(actor, [{ id, version: 1, assignment }]);
       return { id, duplicate: false };
     });
   }
@@ -322,6 +348,24 @@ export function createStore(
           if (assignment.kind === 'general') {
             assignment.fund = config.funds[4].key;
           }
+          if (
+            assignment.budgetYear !== undefined &&
+            (!Number.isInteger(assignment.budgetYear) ||
+              assignment.budgetYear < 2020 ||
+              assignment.budgetYear > 2099)
+          ) {
+            throw new Error('Zuordnung: Budgetjahr prüfen');
+          }
+          if (
+            actor.role !== 'admin' &&
+            assignment.kind !== 'general' &&
+            assignment.kind !== 'shared' &&
+            assignment.fund !== actor.defaultFund
+          ) {
+            throw new Error(
+              'Zuordnung: Nur die eigene Gruppierung darf belastet werden',
+            );
+          }
         }
         const linked = db
           .prepare('SELECT SUM(amount) AS total FROM links WHERE document=?')
@@ -339,6 +383,12 @@ export function createStore(
         if (item.fields) {
           db.prepare('DELETE FROM jobs WHERE document=?').run(old.id);
         }
+        if (old.state === 'budget-blocked') {
+          db.prepare(
+            "UPDATE documents SET state='review',error=NULL WHERE id=?",
+          ).run(old.id);
+        }
+        ensureGeneralBudget(old.id);
         if (item.fields) {
           db.prepare(
             "UPDATE documents SET state='review',error=NULL WHERE id=?",
@@ -371,12 +421,25 @@ export function createStore(
         const grant = db
           .prepare('SELECT period FROM grant_payments WHERE transaction_id=?')
           .get(t.id);
-        const oldRow = grant
-          ? db.prepare('SELECT data FROM transactions WHERE id=?').get(t.id)
-          : null;
+        const refund = db
+          .prepare('SELECT 1 FROM repayments WHERE transaction_id=?')
+          .get(t.id);
+        const oldRow =
+          grant || refund
+            ? db.prepare('SELECT data FROM transactions WHERE id=?').get(t.id)
+            : null;
         const old = oldRow
           ? (JSON.parse(String(oldRow.data)) as Transaction)
           : null;
+        if (
+          refund &&
+          old &&
+          (old.amountCents !== t.amountCents || old.date !== t.date)
+        ) {
+          throw new Error(
+            'Umsatzänderung widerspricht bestätigter Rückzahlung',
+          );
+        }
         if (
           grant &&
           old &&
@@ -501,6 +564,16 @@ export function createStore(
         throw new Error('Verknüpfungen prüfen');
       }
       const total = parts.reduce((sum, p) => sum + cents(p.amount), 0);
+      if (!doc.assignment) {
+        throw new Error(
+          'Zuordnung: Beleg zuerst einer Positivlisten-Kategorie und einem Budget zuordnen',
+        );
+      }
+      if (doc.state === 'budget-blocked') {
+        throw new Error(
+          'Zuordnung: AG-Guthaben reicht nicht; anderen Kostenträger wählen',
+        );
+      }
       if (total !== doc.fields.amountCents || parts.some(p => p.amount <= 0)) {
         throw new Error('Teilbeträge müssen dem Belegbetrag entsprechen');
       }
@@ -514,7 +587,12 @@ export function createStore(
             )
             .get(part.transactionId)?.total,
         );
-        if (!t || t.amountCents >= 0 || used + part.amount > -t.amountCents) {
+        if (
+          !t ||
+          t.amountCents >= 0 ||
+          used + part.amount > -t.amountCents ||
+          repayments().some(row => row.transactionId === part.transactionId)
+        ) {
           throw new Error('Umsatzbetrag ist bereits belegt oder passt nicht');
         }
         db.prepare('INSERT INTO links VALUES(?,?,?)').run(
@@ -525,6 +603,7 @@ export function createStore(
       }
       db.prepare('UPDATE documents SET version=version+1 WHERE id=?').run(id);
       audit(actor.id, 'document.link', id, parts);
+      ensureGeneralBudget(id);
     });
   }
   function status(key: string, value?: unknown) {
@@ -571,6 +650,18 @@ export function createStore(
         db.prepare('DELETE FROM jobs WHERE document=?').run(id);
       }
       audit('worker', 'document.extract', id, { success: !error });
+      if (!error) {
+        try {
+          ensureGeneralBudget(id);
+        } catch {
+          db.prepare(
+            "UPDATE documents SET state='budget-blocked',error=? WHERE id=?",
+          ).run(
+            'AG Allgemein hat nicht genug verfügbares Guthaben. Bitte einen anderen Kostenträger wählen.',
+            id,
+          );
+        }
+      }
     });
   }
   function snapshot() {
@@ -596,6 +687,7 @@ export function createStore(
       users: users(),
       config: {
         testMode: config.testMode === true,
+        actualConfigured: !!config.actual,
         grantRecurringFrom: config.grantRecurringFrom,
         funds: config.funds.map(({ key, name, monthlyCents }) => ({
           key,
@@ -605,11 +697,16 @@ export function createStore(
         costTags: config.costTags,
       },
       bank: status('bank'),
+      budgets: accounts(
+        Number(grantCalendarMonth(options.now?.() || new Date()).slice(0, 4)),
+      ),
       financing: financing(),
+      repayments: repayments(),
       missing: txs
         .filter(
           t =>
             t.amountCents < 0 &&
+            !repayments().some(row => row.transactionId === t.id) &&
             allLinks
               .filter(l => l.transactionId === t.id)
               .reduce((s, l) => s + l.amount, 0) < -t.amountCents,
@@ -629,12 +726,18 @@ export function createStore(
           .filter(l => l.transactionId === t.id)
           .reduce((s, l) => s + l.amount, 0);
         const fee = feeAllocation(t, coveredCents);
+        const refund = repayments().filter(row => row.transactionId === t.id);
         return {
           transaction: t,
           bankFee: fee,
-          missingReceipt: t.amountCents < 0 && coveredCents < -t.amountCents,
+          repayments: refund,
+          missingReceipt:
+            !refund.length &&
+            t.amountCents < 0 &&
+            coveredCents < -t.amountCents,
           missingAssignment:
             t.amountCents < 0 &&
+            !refund.length &&
             !fee &&
             (docs.length === 0 || docs.some(d => !d.assignment)),
           documents: docs.map(d => {
@@ -661,7 +764,9 @@ export function createStore(
       });
   }
   function fundingCheck(year: number) {
-    const rows = report(year).filter(row => row.transaction.amountCents < 0);
+    const rows = report(year).filter(
+      row => row.transaction.amountCents < 0 && !row.repayments.length,
+    );
     let eligibleAssignedCents = 0;
     let ineligibleAssignedCents = 0;
     const outgoingCents = rows.reduce(
@@ -742,6 +847,8 @@ export function createStore(
   }
   function financing() {
     const txs = transactions();
+    const now = options.now?.() || new Date();
+    const currentMonth = grantCalendarMonth(now);
     const coverage = new Map<string, number>();
     for (const link of links()) {
       coverage.set(
@@ -760,34 +867,33 @@ export function createStore(
           )
           .get()?.version,
       ),
-      periods: grantSchedule(config, options.now?.() || new Date()).map(
-        period => {
-          const months = grantMonths(period.from, period.through);
-          const selected = payments
-            .filter(p => p.period === period.key)
-            .map(p => txs.find(t => t.id === p.transaction_id))
-            .filter((t): t is Transaction => !!t);
-          const receivedCents = selected.reduce(
-            (sum, t) => sum + t.amountCents,
-            0,
-          );
-          const expectedCents = months.length * config.grantMonthlyCents;
-          return {
-            ...period,
-            months,
-            expectedCents,
-            receivedCents,
-            remainingCents: expectedCents - receivedCents,
-            transactionIds: selected.map(t => t.id),
-            funds: config.funds.map(f => ({
-              key: f.key,
-              name: f.name,
-              monthlyCents: f.monthlyCents,
-              periodCents: f.monthlyCents * months.length,
-            })),
-          };
-        },
-      ),
+      periods: grantSchedule(config, now).map(period => {
+        const months = grantMonths(period.from, period.through);
+        const selected = payments
+          .filter(p => p.period === period.key)
+          .map(p => txs.find(t => t.id === p.transaction_id))
+          .filter((t): t is Transaction => !!t);
+        const receivedCents = selected.reduce(
+          (sum, t) => sum + t.amountCents,
+          0,
+        );
+        const expectedCents = months.length * config.grantMonthlyCents;
+        return {
+          ...period,
+          isUpcoming: period.from > currentMonth,
+          months,
+          expectedCents,
+          receivedCents,
+          remainingCents: expectedCents - receivedCents,
+          transactionIds: selected.map(t => t.id),
+          funds: config.funds.map(f => ({
+            key: f.key,
+            name: f.name,
+            monthlyCents: f.monthlyCents,
+            periodCents: f.monthlyCents * months.length,
+          })),
+        };
+      }),
       fees: txs
         .filter(t => t.amountCents < 0)
         .map(transaction => ({
@@ -856,6 +962,9 @@ export function createStore(
         transaction.amountCents < 0 &&
         config.bankFees
       ) {
+        if (repayments().some(row => row.transactionId === transactionId)) {
+          throw new Error('Zuordnung: Umsatz ist bereits eine Rückzahlung');
+        }
         db.prepare(
           'INSERT INTO fee_overrides VALUES(?,?) ON CONFLICT(transaction_id) DO UPDATE SET is_fee=excluded.is_fee',
         ).run(transactionId, Number(input.bankFee));
@@ -866,7 +975,7 @@ export function createStore(
     });
   }
   function moveFinancialRules(previousId: string, nextId: string) {
-    for (const table of ['grant_payments', 'fee_overrides']) {
+    for (const table of ['grant_payments', 'fee_overrides', 'repayments']) {
       const previous = db
         .prepare(`SELECT * FROM ${table} WHERE transaction_id=?`)
         .get(previousId);
@@ -882,6 +991,182 @@ export function createStore(
         `UPDATE ${table} SET transaction_id=? WHERE transaction_id=?`,
       ).run(nextId, previousId);
     }
+  }
+  function repayments(): Repayment[] {
+    return db
+      .prepare(
+        'SELECT transaction_id AS transactionId,year,fund,amount AS amountCents FROM repayments',
+      )
+      .all() as Repayment[];
+  }
+  function accounts(year: number) {
+    const finance = financing();
+    return virtualLedger(
+      config,
+      {
+        documents: documents(),
+        transactions: transactions(),
+        links: links(),
+        periods: finance.periods,
+        fees: finance.fees,
+        repayments: repayments(),
+      },
+      year,
+      options.now?.() || new Date(),
+    );
+  }
+  function ensureGeneralBudget(id: string) {
+    const doc = get(id);
+    if (
+      !doc.assignment ||
+      doc.assignment.kind === 'shared' ||
+      (doc.assignment.kind !== 'general' &&
+        doc.assignment.fund !== config.funds[4].key) ||
+      !doc.fields.amountCents
+    ) {
+      return;
+    }
+    const year =
+      doc.assignment.budgetYear ??
+      Number(
+        (
+          doc.fields.date || grantCalendarMonth(options.now?.() || new Date())
+        ).slice(0, 4),
+      );
+    const years = new Set([
+      year,
+      ...links()
+        .filter(link => link.document === id)
+        .map(link =>
+          Number(
+            transactions()
+              .find(transaction => transaction.id === link.transactionId)!
+              .date.slice(0, 4),
+          ),
+        ),
+    ]);
+    for (const fundingYear of years) {
+      if (accounts(fundingYear).accounts[4].availableCents < 0) {
+        throw new Error(
+          'Zuordnung: AG Allgemein hat nicht genug verfügbares Guthaben; anderen Kostenträger wählen',
+        );
+      }
+    }
+  }
+  function retryExtraction(actor: User, id: string, version: number) {
+    return atomic(() => {
+      const doc = get(id);
+      authorized(actor, doc);
+      if (doc.version !== version) throw new Error('Konflikt: Beleg neu laden');
+      if (doc.published || links().some(link => link.document === id)) {
+        throw new Error(
+          'Beleg bereits verknüpft; Rechnungsdaten manuell prüfen',
+        );
+      }
+      db.prepare(
+        "UPDATE documents SET fields='{}',text='',state='pending',error=NULL,version=version+1 WHERE id=?",
+      ).run(id);
+      db.prepare(
+        'INSERT INTO jobs(document) VALUES(?) ON CONFLICT(document) DO UPDATE SET attempts=0,available=0,lease=0',
+      ).run(id);
+      audit(actor.id, 'document.reextract', id, { previousFields: doc.fields });
+    });
+  }
+  function linkBatch(
+    actor: User,
+    transactionId: string,
+    expected: Transaction,
+    items: { id: string; version: number }[],
+  ) {
+    return atomic(() => {
+      const transaction = transactions().find(row => row.id === transactionId);
+      if (
+        !transaction ||
+        JSON.stringify(transaction) !== JSON.stringify(expected)
+      ) {
+        throw new Error('Konflikt: Umsatz neu laden');
+      }
+      if (
+        !items.length ||
+        items.length > 100 ||
+        new Set(items.map(item => item.id)).size !== items.length
+      ) {
+        throw new Error('Stapel: Belegauswahl prüfen');
+      }
+      const selected = items.map(item => ({ ...item, doc: get(item.id) }));
+      if (
+        selected.reduce(
+          (sum, item) => sum + (item.doc.fields.amountCents || 0),
+          0,
+        ) !== -transaction.amountCents
+      ) {
+        throw new Error(
+          'Betrag: Summe der Rechnungen entspricht nicht dem Buchungsbetrag',
+        );
+      }
+      for (const item of selected) {
+        link(actor, item.id, item.version, [
+          { transactionId, amount: item.doc.fields.amountCents! },
+        ]);
+      }
+    });
+  }
+  function recordRepayment(
+    actor: User,
+    transactionId: string,
+    expected: Transaction,
+    year: number,
+    parts: { fund: string; amountCents: number }[],
+  ) {
+    if (actor.role !== 'admin') throw new Error('Adminrechte erforderlich');
+    return atomic(() => {
+      const transaction = transactions().find(row => row.id === transactionId);
+      if (
+        !transaction ||
+        JSON.stringify(transaction) !== JSON.stringify(expected)
+      ) {
+        throw new Error('Konflikt: Umsatz neu laden');
+      }
+      if (
+        links().some(link => link.transactionId === transactionId) ||
+        repayments().some(row => row.transactionId === transactionId) ||
+        feeAllocation(transaction)
+      ) {
+        throw new Error('Zuordnung: Umsatz ist bereits zugeordnet');
+      }
+      if (
+        !parts.length ||
+        new Set(parts.map(part => part.fund)).size !== parts.length ||
+        parts.reduce((sum, part) => sum + cents(part.amountCents), 0) !==
+          -transaction.amountCents ||
+        parts.some(part => part.amountCents <= 0)
+      ) {
+        throw new Error(
+          'Betrag: Rückzahlungsanteile müssen dem tatsächlichen Umsatz entsprechen',
+        );
+      }
+      const balances = accounts(year);
+      if (year >= Number(transaction.date.slice(0, 4))) {
+        throw new Error(
+          'Zuordnung: Rückzahlung betrifft ein abgeschlossenes Vorjahr',
+        );
+      }
+      for (const part of parts) {
+        const fund = balances.accounts.find(fund => fund.key === part.fund);
+        if (!fund || part.amountCents > fund.repaymentOutstandingCents) {
+          throw new Error(
+            'Betrag: Rückzahlung übersteigt den offenen Jahresbetrag',
+          );
+        }
+        db.prepare('INSERT INTO repayments VALUES(?,?,?,?)').run(
+          transactionId,
+          year,
+          part.fund,
+          part.amountCents,
+        );
+      }
+      audit(actor.id, 'year.repayment', transactionId, { year, parts });
+    });
   }
   return {
     db,
@@ -905,6 +1190,11 @@ export function createStore(
     snapshot,
     report,
     fundingCheck,
+    accounts,
+    repayments,
+    recordRepayment,
+    retryExtraction,
+    linkBatch,
     fundExpenses,
     financing,
     setFinancialRule,

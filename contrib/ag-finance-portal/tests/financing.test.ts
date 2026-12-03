@@ -83,7 +83,7 @@ void test('December funding is a separate monthly allocation and cannot reuse th
     );
     const payments: Transaction[] = [
       { id: 'may-november', date: '2026-11-15', amountCents: 3757600 },
-      { id: 'december', date: '2026-12-01', amountCents: 536800 },
+      { id: 'december', date: '2026-11-28', amountCents: 536800 },
     ];
     f.store.importTransactions('test', payments);
     f.store.setFinancialRule(
@@ -113,11 +113,11 @@ void test('December funding is a separate monthly allocation and cannot reuse th
     );
     const periods = f.store.financing().periods;
     assert.deepEqual(
-      periods.map(period => period.remainingCents),
+      periods.slice(0, 2).map(period => period.remainingCents),
       [0, 0],
     );
     assert.deepEqual(
-      periods.map(period => period.transactionIds),
+      periods.slice(0, 2).map(period => period.transactionIds),
       [['may-november'], ['december']],
     );
     assert.equal(f.store.transactions().length, 2);
@@ -129,17 +129,18 @@ void test('recurring monthly grants follow Berlin month boundaries and preserve 
   const december = grantSchedule(config, new Date('2026-12-31T22:59:59Z'));
   assert.deepEqual(
     december.map(period => period.key),
-    ['city-2026-may-nov', 'city-2026-dec'],
+    ['city-2026-may-nov', 'city-2026-dec', 'recurring:2027-01'],
   );
   const january = grantSchedule(config, new Date('2026-12-31T23:00:00Z'));
-  assert.equal(january.length, 3);
+  assert.equal(january.length, 4);
+  assert.equal(january.at(-1)?.from, '2027-02');
   assert.deepEqual(january[2], {
     key: 'recurring:2027-01',
     from: '2027-01',
     through: '2027-01',
   });
   const april = grantSchedule(config, new Date('2027-03-31T22:00:00Z'));
-  assert.equal(april.at(-1)?.from, '2027-04');
+  assert.equal(april.at(-1)?.from, '2027-05');
   assert.equal(new Set(april.map(period => period.from)).size, april.length);
   assert.throws(
     () => validateConfig({ ...config, grantRecurringFrom: '2026-11' }),
@@ -153,7 +154,7 @@ void test('recurring monthly grants follow Berlin month boundaries and preserve 
 void test('new months appear without a restart or fabricated income and confirmed monthly payments persist', () => {
   const directory = mkdtempSync(join(tmpdir(), 'ag-recurring-grants-'));
   const filename = join(directory, 'portal.sqlite');
-  let now = new Date('2026-12-20T12:00:00Z');
+  let now = new Date('2026-12-29T12:00:00Z');
   const store = createStore(filename, config, { now: () => now });
   try {
     store.addUser(
@@ -163,15 +164,15 @@ void test('new months appear without a restart or fabricated income and confirme
       'test-recurring-password-2026',
     );
     const admin = store.users()[0];
-    assert.equal(store.financing().periods.length, 2);
-    now = new Date('2027-01-05T12:00:00Z');
+    assert.equal(store.financing().periods.length, 3);
     const january = store.financing().periods[2];
+    assert.equal(january.isUpcoming, true);
     assert.equal(january.expectedCents, 536800);
     assert.equal(january.receivedCents, 0);
     assert.equal(store.transactions().length, 0);
     const payment: Transaction = {
       id: 'january',
-      date: '2027-01-02',
+      date: '2026-12-28',
       amountCents: 536800,
     };
     store.importTransactions('test', [payment]);
@@ -182,15 +183,20 @@ void test('new months appear without a restart or fabricated income and confirme
       store.financing().version,
       { period: january.key },
     );
+    assert.equal(store.report(2026)[0].transaction.date, '2026-12-28');
+    assert.deepEqual(store.report(2027), []);
+    now = new Date('2027-01-05T12:00:00Z');
+    assert.equal(store.financing().periods[2].isUpcoming, false);
+    assert.equal(store.financing().periods[3].isUpcoming, true);
     now = new Date('2027-02-01T12:00:00Z');
     const periods = store.financing().periods;
-    assert.equal(periods.length, 4);
+    assert.equal(periods.length, 5);
     assert.equal(periods[2].remainingCents, 0);
     assert.deepEqual(periods[2].transactionIds, ['january']);
     assert.equal(periods[3].expectedCents, 536800);
     assert.equal(periods[3].receivedCents, 0);
     assert.equal(store.transactions().length, 1);
-    assert.deepEqual(store.report(2026), []);
+    assert.equal(store.report(2026).length, 1);
   } finally {
     store.db.close();
   }

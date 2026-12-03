@@ -1,3 +1,5 @@
+import { invoiceFields } from './extraction.ts';
+
 export type User = {
   id: string;
   name: string;
@@ -25,9 +27,13 @@ export type Assignment = {
   costTag: string;
   kind: 'group' | 'personal' | 'shared' | 'general';
   eligible: boolean;
+  budgetYear?: number;
 };
 export type Config = {
   testMode?: boolean;
+  publicSummary?: { fund: string; origin: string };
+  costGuide?: 'city-2014';
+  costGuideNotice?: string;
   funds: {
     key: string;
     name: string;
@@ -71,6 +77,15 @@ export function cents(value: unknown): number {
 export function validateConfig(config: Config): Config {
   if (config.testMode && config.actual) {
     throw new Error('Finanztest darf keine Actual-Verbindung enthalten');
+  }
+  if (
+    config.publicSummary &&
+    (!config.funds.some(fund => fund.key === config.publicSummary?.fund) ||
+      !/^https:\/\//.test(config.publicSummary.origin) ||
+      new URL(config.publicSummary.origin).origin !==
+        config.publicSummary.origin)
+  ) {
+    throw new Error('Finanzierung: Öffentliche Summenfreigabe prüfen');
   }
   const months = new Set<string>();
   const keys = new Set<string>();
@@ -148,18 +163,27 @@ export function grantMonths(from: string, through: string): string[] {
   }
   return months;
 }
-export function grantSchedule(config: Config, now = new Date()) {
-  const periods = [...(config.grantPeriods || [])];
-  const from = config.grantRecurringFrom;
-  if (!from) return periods;
-  // The funding calendar follows the AG's local month, including when the
-  // container itself uses UTC. Payment dates never determine the funding month.
+export function grantCalendarMonth(now: Date): string {
   const parts = new Intl.DateTimeFormat('en', {
     timeZone: 'Europe/Berlin',
     year: 'numeric',
     month: '2-digit',
   }).formatToParts(now);
-  const through = `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}`;
+  return `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}`;
+}
+export function grantSchedule(config: Config, now = new Date()) {
+  const periods = [...(config.grantPeriods || [])];
+  const from = config.grantRecurringFrom;
+  if (!from) return periods;
+  // Show the following funding month for advance payments. Payment dates and
+  // Actual's cash ledger remain unchanged, including across the year boundary.
+  const [currentYear, currentMonth] = grantCalendarMonth(now)
+    .split('-')
+    .map(Number);
+  const through =
+    currentMonth === 12
+      ? `${currentYear + 1}-01`
+      : `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
   grantMonths(from, from);
   grantMonths(through, through);
   for (let month = from; month <= through;) {
@@ -221,7 +245,11 @@ export function candidates(fields: Fields, transactions: Transaction[]) {
       let score = 45;
       const reasons = ['Centbetrag'];
       const samePayee =
-        !!fields.payee && normalize(fields.payee) === normalize(t.payee);
+        !!fields.payee &&
+        (normalize(fields.payee) === normalize(t.payee) ||
+          recipientWords(fields.payee).some(word =>
+            recipientWords(t.payee || '').includes(word),
+          ));
       if (samePayee) {
         score += 20;
         reasons.push('Empfänger');
@@ -232,6 +260,9 @@ export function candidates(fields: Fields, transactions: Transaction[]) {
       if (days <= 7) {
         score += 10;
         reasons.push('Datum');
+      } else if (days <= 31) {
+        score += 5;
+        reasons.push('Datum innerhalb eines Monats');
       }
       const invoice =
         !!fields.invoice &&
@@ -264,6 +295,24 @@ export function candidates(fields: Fields, transactions: Transaction[]) {
     suggestedId: automatic ? ranked[0].transactionId : null,
   };
 }
+function recipientWords(value: string) {
+  const stop = new Set([
+    'gmbh',
+    'limited',
+    'ltd',
+    'sarl',
+    'inc',
+    'company',
+    'europe',
+    'deutschland',
+    'niederlassung',
+    'payments',
+    'sitz',
+  ]);
+  return (value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
+    .map(normalize)
+    .filter(word => word.length >= 4 && !stop.has(word));
+}
 export function validateFields(input: Fields): Fields {
   const result: Fields = {};
   if (input.amountCents !== undefined) {
@@ -291,24 +340,5 @@ export function validateFields(input: Fields): Fields {
   return result;
 }
 export function extractFields(text: string): Fields {
-  const amounts = [
-    ...text.matchAll(
-      /(?:EUR|€|Gesamt|Brutto|Endbetrag)[\s:]*([0-9.]+,[0-9]{2})/gi,
-    ),
-  ].map(m =>
-    Math.round(Number(m[1].replaceAll('.', '').replace(',', '.')) * 100),
-  );
-  const date = text.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/);
-  const invoice = text.match(
-    /(?:Rechnungsnummer|Rechnung(?:s?-?Nr\.?))\s*[:#]?\s*([\w/-]+)/i,
-  )?.[1];
-  const iban = text
-    .match(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/)?.[0]
-    .replaceAll(' ', '');
-  return {
-    ...(amounts.length ? { amountCents: Math.max(...amounts) } : {}),
-    ...(date ? { date: `${date[3]}-${date[2]}-${date[1]}` } : {}),
-    ...(invoice ? { invoice } : {}),
-    ...(iban ? { iban } : {}),
-  };
+  return invoiceFields(text);
 }

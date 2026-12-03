@@ -679,7 +679,18 @@ void test('scheduled Actual reads resolve an interrupted file posting without do
       Buffer.from('%PDF-1.4 receipt'),
     ).id;
     f.store.update(f.actor, [
-      { id: document, version: 1, fields: { amountCents: 1234 } },
+      {
+        id: document,
+        version: 1,
+        fields: { amountCents: 1234 },
+        assignment: {
+          responsible: f.actor.id,
+          fund: 'groupA',
+          kind: 'group',
+          costTag: 'software',
+          eligible: true,
+        },
+      },
     ]);
     f.store.link(f.actor, document, 2, [
       { transactionId: stub.id, amount: 1234 },

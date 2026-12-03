@@ -457,8 +457,9 @@ export function bankFileService(
     ) {
       return {
         state: 'local',
-        message:
-          'Im Portal erfasst. Übertragung an Actual ist noch nicht eingerichtet.',
+        message: config.actual
+          ? 'Im Portal erfasst. Übertragung an Actual ist noch nicht eingerichtet.'
+          : 'Im Portal gebucht. Die lokale Kontobuchhaltung ist aktualisiert.',
       };
     }
     const account = store.status('bank-file-account');

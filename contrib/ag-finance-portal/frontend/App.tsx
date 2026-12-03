@@ -12,6 +12,8 @@ import { t } from './i18n.ts';
 import { Receipt } from './Receipt.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
+import { TransactionReceipts } from './TransactionReceipts.tsx';
+import { VirtualAccounts } from './VirtualAccounts.tsx';
 import { YearReport } from './YearReport.tsx';
 
 export function App() {
@@ -26,6 +28,7 @@ export function App() {
     [responsible, setResponsible] = useState(''),
     [tag, setTag] = useState(''),
     [kind, setKind] = useState<Assignment['kind']>('group');
+  const [budgetYear, setBudgetYear] = useState(() => new Date().getFullYear());
   async function refresh() {
     const next = await api<State>('state');
     setState(next);
@@ -35,6 +38,13 @@ export function App() {
   useEffect(() => {
     void refresh().catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (!state?.documents.some(doc => doc.state === 'pending')) return;
+    const timer = setInterval(() => {
+      if (!busy) void refresh().catch(() => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [state?.documents, busy]);
   async function run(work: () => Promise<unknown>, reload = true) {
     setBusy(true);
     setError('');
@@ -78,6 +88,13 @@ export function App() {
             headers: {
               'Content-Type': 'application/octet-stream',
               'x-receipt-name': encodeURIComponent(file.name),
+              'x-receipt-assignment': JSON.stringify({
+                responsible: state?.user.id,
+                fund,
+                costTag: tag,
+                kind,
+                budgetYear,
+              }),
               'x-portal-request': '1',
             },
             body: file,
@@ -143,6 +160,7 @@ export function App() {
               costTag: tag,
               kind,
               eligible: false,
+              budgetYear,
             },
           })),
       });
@@ -199,6 +217,7 @@ export function App() {
         ))}
       </nav>
       <main>
+        <VirtualAccounts state={state} />
         {state.config.testMode && (
           <p className="notice" role="status">
             <Trans>
@@ -256,6 +275,90 @@ export function App() {
               <h2>
                 <Trans>Rechnungen sammeln</Trans>
               </h2>
+              <div className="formgrid">
+                <label>
+                  <Trans>Upload-Kategorie der Positivliste</Trans>
+                  <select
+                    aria-label={t('Upload-Kategorie der Positivliste')}
+                    value={tag}
+                    onChange={event => setTag(event.target.value)}
+                  >
+                    <option value="">
+                      <Trans>Bitte wählen</Trans>
+                    </option>
+                    {state.config.costTags.map(category => (
+                      <option key={category.tag} value={category.tag}>
+                        {category.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <Trans>Upload-Kostenträger</Trans>
+                  <select
+                    aria-label={t('Upload-Kostenträger')}
+                    value={kind}
+                    onChange={event =>
+                      setKind(event.target.value as Assignment['kind'])
+                    }
+                  >
+                    <option value="group">
+                      <Trans>Eigene Gruppierung</Trans>
+                    </option>
+                    <option value="personal">
+                      <Trans>Private Auslage für die eigene Gruppierung</Trans>
+                    </option>
+                    <option
+                      value="general"
+                      disabled={state.budgets.accounts[4].availableCents <= 0}
+                    >
+                      <Trans>AG Allgemein</Trans>
+                    </option>
+                    <option value="shared">
+                      <Trans>
+                        Gemeinsam: 2/5 Politbande, je 1/5 übrige Gruppierungen
+                      </Trans>
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  <Trans>Upload-Budgetjahr</Trans>
+                  <input
+                    aria-label={t('Upload-Budgetjahr')}
+                    type="number"
+                    min="2020"
+                    max="2099"
+                    value={budgetYear}
+                    onChange={event =>
+                      setBudgetYear(Number(event.target.value))
+                    }
+                  />
+                </label>
+                {state.user.role === 'admin' && (
+                  <label>
+                    <Trans>Gruppierung für den Upload</Trans>
+                    <select
+                      aria-label={t('Gruppierung für den Upload')}
+                      value={fund}
+                      onChange={event => setFund(event.target.value)}
+                    >
+                      {state.config.funds.map(account => (
+                        <option key={account.key} value={account.key}>
+                          {account.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              {state.budgets.accounts[4].availableCents <= 0 && (
+                <p>
+                  <Trans>
+                    AG Allgemein ist ohne verfügbares Guthaben gesperrt. Bitte
+                    Gruppierung oder gemeinsame Aufteilung wählen.
+                  </Trans>
+                </p>
+              )}
               <p>
                 <Trans>
                   PDF, JPEG oder PNG · bis 10 MB je Datei · lokale Texterkennung
@@ -266,9 +369,14 @@ export function App() {
                 <input
                   aria-label={t('Belege auswählen')}
                   type="file"
+                  disabled={
+                    !tag ||
+                    busy ||
+                    (kind === 'general' &&
+                      state.budgets.accounts[4].availableCents <= 0)
+                  }
                   multiple
                   accept="application/pdf,image/jpeg,image/png"
-                  disabled={busy}
                   onChange={e => {
                     void upload(e.target.files);
                     e.target.value = '';
@@ -324,7 +432,10 @@ export function App() {
                       <option value="personal">
                         <Trans>Persönliche Ausgabe / Auslage</Trans>
                       </option>
-                      <option value="general">
+                      <option
+                        value="general"
+                        disabled={state.budgets.accounts[4].availableCents <= 0}
+                      >
                         <Trans>AG Allgemein</Trans>
                       </option>
                       <option value="shared">
@@ -421,6 +532,14 @@ export function App() {
                     <strong className="amount">
                       {euro(transaction.amountCents)}
                     </strong>
+                    {transaction.amountCents < 0 && (
+                      <TransactionReceipts
+                        state={state}
+                        transaction={transaction}
+                        run={run}
+                        busy={busy}
+                      />
+                    )}
                   </article>
                 ))
               ) : (

@@ -81,6 +81,17 @@ export function Receipt({
         <summary>
           <Trans>Rechnungsdaten und Kontozuordnung</Trans>
         </summary>
+        {editable && (
+          <button
+            className="quiet"
+            disabled={busy || ownLinks.length > 0}
+            onClick={() =>
+              void run(() => api('reextract', { id: d.id, version: d.version }))
+            }
+          >
+            <Trans>Rechnung erneut automatisch auslesen</Trans>
+          </button>
+        )}
         <div className="formgrid">
           <label>
             <Trans>Betrag in Cent</Trans>
@@ -149,12 +160,22 @@ export function Receipt({
               : 'Kein sicherer Treffer. Private Auslage kann bis zur Erstattung offen bleiben.'}
         </p>
         {matching?.ranked.slice(0, 5).map(m => (
-          <p key={m.transactionId}>
-            {state.transactions.find(t => t.id === m.transactionId)?.payee}
+          <button
+            className="quiet"
+            disabled={!editable || busy}
+            key={m.transactionId}
+            onClick={() => setTransactionId(m.transactionId)}
+          >
+            {state.transactions.find(t => t.id === m.transactionId)?.date} ·{' '}
+            {euro(
+              state.transactions.find(t => t.id === m.transactionId)
+                ?.amountCents || 0,
+            )}{' '}
+            ·{state.transactions.find(t => t.id === m.transactionId)?.payee}
             <Trans> ·</Trans> {m.score}
             <Trans> Punkte · </Trans>
             {m.reasons.join(', ')}
-          </p>
+          </button>
         ))}
         {ownLinks.map(l => (
           <p key={l.transactionId}>
@@ -209,7 +230,7 @@ export function Receipt({
           busy={busy}
           run={run}
         />
-        {state.user.role === 'admin' && (
+        {state.user.role === 'admin' && state.config.actualConfigured && (
           <button
             className="quiet"
             disabled={

@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { Trans } from 'react-i18next';
+
+import type { Transaction } from '../src/domain.ts';
+
+import { api, euro } from './shared.ts';
+import type { State } from './shared.ts';
+
+export function TransactionReceipts({
+  state,
+  transaction,
+  busy,
+  run,
+}: {
+  state: State;
+  transaction: Transaction;
+  busy: boolean;
+  run: (work: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const eligible = state.documents.filter(
+    doc =>
+      doc.assignment &&
+      doc.fields.amountCents &&
+      !doc.published &&
+      doc.state !== 'budget-blocked' &&
+      (doc.owner === state.user.id || state.user.role === 'admin') &&
+      !state.links.some(
+        link =>
+          link.document === doc.id && link.transactionId !== transaction.id,
+      ),
+  );
+  const sum = eligible
+    .filter(doc => selected.includes(doc.id))
+    .reduce((total, doc) => total + (doc.fields.amountCents || 0), 0);
+  const existing = state.links.filter(
+    link => link.transactionId === transaction.id,
+  );
+  const covered = existing.reduce((total, link) => total + link.amount, 0);
+  return (
+    <details className="transaction-receipts">
+      <summary>
+        <Trans>Belegprüfung:</Trans> {euro(covered)} /{' '}
+        {euro(-transaction.amountCents)} ·{' '}
+        {covered === -transaction.amountCents ? (
+          <Trans>Summe stimmt</Trans>
+        ) : (
+          <Trans>Belege fehlen oder Summe unvollständig</Trans>
+        )}
+      </summary>
+      <p>
+        <Trans>
+          Mehrere Rechnungen für diese Zahlung auswählen. Die Summe muss exakt
+          dem Buchungsbetrag entsprechen. Belege vorher einer Kategorie und
+          einem Budget zuordnen.
+        </Trans>
+      </p>
+      {eligible.map(doc => (
+        <label key={doc.id}>
+          <input
+            type="checkbox"
+            checked={selected.includes(doc.id)}
+            onChange={event =>
+              setSelected(
+                event.target.checked
+                  ? [...selected, doc.id]
+                  : selected.filter(id => id !== doc.id),
+              )
+            }
+          />{' '}
+          {doc.name} · {euro(doc.fields.amountCents || 0)}
+        </label>
+      ))}
+      <p>
+        {selected.length ? (
+          <>
+            <Trans>Ausgewählt:</Trans> {euro(sum)} · <Trans>Differenz:</Trans>{' '}
+            {euro(-transaction.amountCents - sum)}
+          </>
+        ) : (
+          <Trans>
+            Keine neue Auswahl. Bestehende Verknüpfungen bleiben erhalten.
+          </Trans>
+        )}
+      </p>
+      <button
+        disabled={busy || !selected.length || sum !== -transaction.amountCents}
+        onClick={() =>
+          void run(async () => {
+            await api('transaction-receipts', {
+              transactionId: transaction.id,
+              expected: transaction,
+              items: eligible
+                .filter(doc => selected.includes(doc.id))
+                .map(doc => ({ id: doc.id, version: doc.version })),
+            });
+            setSelected([]);
+          })
+        }
+      >
+        <Trans>Rechnungen gemeinsam verknüpfen</Trans>
+      </button>
+    </details>
+  );
+}

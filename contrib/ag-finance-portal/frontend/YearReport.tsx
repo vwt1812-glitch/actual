@@ -106,6 +106,9 @@ export function YearReport() {
       <a className="button" href={`/api/report?year=${year}`}>
         <Trans>Prüfliste herunterladen</Trans>
       </a>
+      <a className="button" href={`/api/year-report.zip?year=${year}`}>
+        <Trans>Jahresbericht mit Originalbelegen herunterladen (ZIP)</Trans>
+      </a>
     </>
   );
 }

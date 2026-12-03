@@ -1,5 +1,6 @@
 {
   "grantMonthlyCents": 536800,
+  "costGuide": "city-2014",
   "grantRecurringFrom": "2026-12",
   "grantPeriods": [
     { "key": "city-2026-may-nov", "from": "2026-05", "through": "2026-11" },

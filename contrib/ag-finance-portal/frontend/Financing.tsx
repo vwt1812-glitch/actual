@@ -51,9 +51,9 @@ export function Financing({
             ),
           )}{' '}
           <Trans>
-            pro Monat. Neue Fördermonate erscheinen automatisch mit
-            Monatsbeginn. Zahlungseingänge werden weiterhin anhand der
-            importierten Buchungen bestätigt.
+            pro Monat. Der nächste Fördermonat ist bereits für Vorauszahlungen
+            verfügbar. Zahlungseingänge werden anhand der importierten Buchungen
+            bestätigt; das Buchungsdatum bleibt unverändert.
           </Trans>
         </p>
       )}
@@ -66,6 +66,14 @@ export function Financing({
           <h3>
             {period.from} – {period.through}
           </h3>
+          {period.isUpcoming && (
+            <p>
+              <Trans>
+                Kommender Fördermonat · Eine Zahlung aus dem Vormonat kann
+                bereits zugeordnet werden.
+              </Trans>
+            </p>
+          )}
           {period.from === '2026-05' && period.through === '2026-11' && (
             <p>
               <Trans>Einmalige rückwirkende Zahlung im November 2026.</Trans>

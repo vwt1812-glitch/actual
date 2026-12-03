@@ -2,14 +2,17 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 import { allocationPlan } from './allocations.ts';
 import { bankFileService } from './bank-file-service.ts';
 import type { Resolution } from './bank-file-service.ts';
 import { loadConfig } from './config.ts';
+import { grantCalendarMonth } from './domain.ts';
 import type { Assignment, Config, Fields } from './domain.ts';
 import { receiptPublisher } from './receipt-api.ts';
+import { annualReport, publicBudget, reportArchive } from './reporting.ts';
 import { createStore } from './store.ts';
 import type { Store } from './store.ts';
 import { actualImporter, parseCSV, processOne } from './workers.ts';
@@ -64,6 +67,25 @@ export function portalServer(
       const path = url.pathname;
       if (req.method === 'GET' && path === '/health') {
         json(res, { status: 'ok' });
+        return;
+      }
+      if (path === '/api/public/budget' && req.method === 'GET') {
+        if (!config.publicSummary) {
+          json(res, { error: 'Nicht freigegeben' }, 404);
+          return;
+        }
+        const year = Number(
+          url.searchParams.get('year') ||
+            grantCalendarMonth(new Date()).slice(0, 4),
+        );
+        if (req.headers.origin === config.publicSummary.origin) {
+          res.setHeader(
+            'Access-Control-Allow-Origin',
+            config.publicSummary.origin,
+          );
+        }
+        res.setHeader('Vary', 'Origin');
+        json(res, publicBudget(store, config, year));
         return;
       }
       if (!path.startsWith('/api/')) {
@@ -157,7 +179,65 @@ export function portalServer(
         const name = decodeURIComponent(
           String(req.headers['x-receipt-name'] || ''),
         );
-        json(res, store.upload(actor, name, await body(req, 10 * 1024 * 1024)));
+        const assignment = JSON.parse(
+          String(req.headers['x-receipt-assignment'] || 'null'),
+        ) as Assignment | null;
+        if (!assignment?.costTag || !assignment.kind || !assignment.fund) {
+          throw new Error(
+            'Zuordnung: Vor dem Upload Positivlisten-Kategorie und Kostenträger wählen',
+          );
+        }
+        assignment.responsible = actor.id;
+        assignment.budgetYear ??= Number(
+          grantCalendarMonth(new Date()).slice(0, 4),
+        );
+        json(
+          res,
+          store.upload(
+            actor,
+            name,
+            await body(req, 10 * 1024 * 1024),
+            assignment,
+          ),
+        );
+        return;
+      }
+      if (path === '/api/reextract' && req.method === 'POST') {
+        const input = JSON.parse((await body(req)).toString());
+        store.retryExtraction(actor, input.id, input.version);
+        json(res, { ok: true });
+        return;
+      }
+      if (path === '/api/transaction-receipts' && req.method === 'POST') {
+        const input = JSON.parse((await body(req)).toString());
+        if (!Array.isArray(input.items)) throw new Error('Stapel fehlt');
+        store.linkBatch(
+          actor,
+          input.transactionId,
+          input.expected,
+          input.items,
+        );
+        json(res, { ok: true });
+        return;
+      }
+      if (path === '/api/accounts' && req.method === 'GET') {
+        json(res, store.accounts(Number(url.searchParams.get('year'))));
+        return;
+      }
+      if (path === '/api/year-report.zip' && req.method === 'GET') {
+        const report = annualReport(
+          store,
+          config,
+          Number(url.searchParams.get('year')),
+        );
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="AG-Jahresbericht-${report.year}.zip"`,
+        );
+        Readable.from(reportArchive(store, report))
+          .on('error', () => res.destroy())
+          .pipe(res);
         return;
       }
       const download = path.match(/^\/api\/documents\/([\w-]+)\/download$/);
@@ -226,6 +306,21 @@ export function portalServer(
       }
       if (path === '/api/audit' && req.method === 'GET') {
         json(res, store.auditLog());
+        return;
+      }
+      if (path === '/api/repayments' && req.method === 'POST') {
+        const input = JSON.parse((await body(req)).toString());
+        if (!Array.isArray(input.parts)) {
+          throw new Error('Zuordnung: Rückzahlungsanteile fehlen');
+        }
+        store.recordRepayment(
+          actor,
+          input.transactionId,
+          input.expected,
+          input.year,
+          input.parts,
+        );
+        json(res, { ok: true });
         return;
       }
       if (path === '/api/financial-rule' && req.method === 'POST') {
@@ -400,7 +495,7 @@ if (
   const server = portalServer(store, config, {
     origin,
     secure: origin.startsWith('https://'),
-    publicDir: resolve('dist/public'),
+    publicDir: resolve(process.env.PORTAL_PUBLIC_DIR || 'dist/public'),
     runImport,
   });
   let processing = false;

@@ -1,0 +1,145 @@
+{
+  "notice": "Orientierung aus der vorhandenen städtischen Positiv-/Negativliste, Stand 01.05.2014. Aktuellen Bescheid und Einschränkungen vor dem Verwendungsnachweis prüfen.",
+  "costTags": [
+    {
+      "tag": "mw-buero-bedarf",
+      "label": "Bürobedarf",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-fachliteratur",
+      "label": "Fachzeitschriften und Fachbücher",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-fahrten-partnerstaedte",
+      "label": "Fahrten in Partnerstädte",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-fortbildung-mitglieder",
+      "label": "Fortbildung von Fraktionsmitgliedern",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-fortbildung-personal",
+      "label": "Fortbildung von Mitarbeitenden",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-personal",
+      "label": "Notwendiges Personal einschließlich Nebenkosten",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-getraenke-sitzungen",
+      "label": "Getränke bei Sitzungen",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-grusskarten",
+      "label": "Grußkarten der Fraktion/Ausschussgemeinschaft",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-haushaltsklausur",
+      "label": "Haushaltsklausur",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-kontofuehrung",
+      "label": "Kontoführungsgebühren",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-kopieren",
+      "label": "Kopierkosten",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-buchhaltung-pruefung",
+      "label": "Finanzbuchhaltung und Wirtschaftsprüfung",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-porto-telefon-edv",
+      "label": "Porto, Telefon und EDV",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-rundfunk",
+      "label": "Rundfunkgebühren",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-tageszeitung",
+      "label": "Tageszeitungen für die Geschäftsstelle",
+      "status": "eligible"
+    },
+    {
+      "tag": "mw-versicherung",
+      "label": "Vorgeschriebene Versicherungen",
+      "status": "review"
+    },
+    {
+      "tag": "mw-kommunalpolitische-beitraege",
+      "label": "Beiträge an kommunalpolitische Vereinigungen",
+      "status": "review"
+    },
+    {
+      "tag": "mw-bewirtung",
+      "label": "Bewirtung",
+      "status": "review"
+    },
+    {
+      "tag": "mw-fraktionszeitung",
+      "label": "Fraktionszeitung",
+      "status": "review"
+    },
+    {
+      "tag": "mw-geschenke-mitarbeitende",
+      "label": "Geschenke an Mitarbeitende",
+      "status": "review"
+    },
+    {
+      "tag": "mw-krankenhausbesuch",
+      "label": "Geschenke bei Krankenhausbesuchen",
+      "status": "review"
+    },
+    {
+      "tag": "mw-trauerkranz",
+      "label": "Kränze bei Beerdigungen",
+      "status": "review"
+    },
+    {
+      "tag": "mw-oeffentlichkeitsarbeit",
+      "label": "Öffentlichkeitsarbeit",
+      "status": "review"
+    },
+    {
+      "tag": "mw-pressegespraech",
+      "label": "Pressegespräch mit Essen/Getränken",
+      "status": "review"
+    },
+    {
+      "tag": "mw-reisekosten",
+      "label": "Reisekosten",
+      "status": "review"
+    },
+    {
+      "tag": "mw-inserate-anzeigen",
+      "label": "Inserate und Anzeigen",
+      "status": "ineligible"
+    },
+    {
+      "tag": "mw-rueckholkosten-sitzung",
+      "label": "Rückholkosten zu Sitzungen",
+      "status": "ineligible"
+    },
+    {
+      "tag": "mw-spenden",
+      "label": "Spenden",
+      "status": "ineligible"
+    }
+  ]
+}

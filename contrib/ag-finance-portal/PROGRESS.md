@@ -1,5 +1,23 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Aktivierung der lokalen Testinstanz · 4. Dezember 2026
+
+57 Portaltests, strikter Build, Hauptprojekt-Typprüfung und mobiler Browserablauf erfolgreich. Der Browser prüft inzwischen auch das automatische Nachladen von OCR-Ergebnissen und die Sammelzuordnung zweier Rechnungen mit gesperrtem Bestätigen bei falscher Summe. Echte lokale Text-PDF-, Scan-PDF-, JPEG- und Sparkassen-PDF-Verarbeitung sowie ZIP-Integrität geprüft. Die Transparenzwebsite besteht 17 Tests und wird auf einem separaten Entwicklungsbranch vorbereitet.
+
+Vor Aktivierung wurden Datenbank und private Konfiguration gesichert. Die Testinstanz arbeitet ohne Actual-Verbindung mit fünf Jahreskonten und 32 konfigurierten Kostenarten einschließlich der vorhandenen Kategorien. Die 44 Bankumsätze, Originaldatei-Hashes, Eigentümer, Zuordnungen und vorhandenen Verknüpfungen blieben erhalten. Der unverknüpfte, nicht manuell korrigierte Beleg wurde erneut ausgelesen; Bruttobetrag, Datum, Empfänger und ein Buchungsvorschlag werden jetzt erkannt. Keine Rechnung automatisch mit einer Bankbuchung verknüpft. Die lokale öffentliche Schnittstelle gibt nur das ausdrücklich freigegebene Gruppenkonto aus; keine produktive Website-/Pi-Bereitstellung erfolgt.
+
+## Eigenständige Jahreskonten, Rechnungsauswertung und Jahresbericht · 3. Dezember 2026
+
+Das Portal arbeitet jetzt ohne Actual-Verbindung mit fünf virtuellen Jahreskonten. Bestätigte Fördermonate werden centgenau verteilt; Vorjahresguthaben wird nicht übertragen. Ausgaben folgen ihrem tatsächlichen Bankbuchungsjahr, offene Belege reservieren Budget. AG Allgemein besitzt eine serverseitige, transaktionale Guthabensperre einschließlich Schutz vor Umgehung durch eine andere Zuordnungsart. OCR-Überziehungen werden sichtbar gesperrt. Vorjahresrückzahlungen bleiben Bankumsätze, belasten aber keine neuen Jahresmittel.
+
+Ursache der fehlerhaften Beispielrechnung gefunden: Der alte Parser erkannte den Nettobetrag statt des Zahlbetrags und kein ausgeschriebenes Datum. Der neue Parser erkennt Bruttogesamtbetrag, benannte Monatsdaten und Verkäuferangaben. Ausstehende Jobs aktualisieren die Oberfläche automatisch; erneutes Auslesen ist mit Auditlog möglich. Neue Uploads benötigen Kostenart, Kostenträger und Budgetjahr. Sammelzuordnung mehrerer Rechnungen prüft exakte Gesamtsumme und Versionen; ein Konflikt rollt alle Verknüpfungen zurück.
+
+Jahresexport als ZIP mit HTML-Bericht, JSON, Originalbelegen, Zuordnungen, Personen, Bankumsätzen, Endständen und vorläufigen Rückzahlungsvorschlägen ergänzt. ZIP-Integrität mit einem unabhängigen ZIP-Leser geprüft. Die Referenz-Positivliste enthält die 28 Kostenarten der bisherigen Projektdokumentation, Stand 01.05.2014; aktuelle Bescheidsprüfung bleibt erforderlich. Die öffentliche Schnittstelle projiziert nur das freigegebene eigene virtuelle Konto und Kategoriesummen. Ihre Datenschutzgrenze wird getestet. Die Transparenzwebsite erhält dafür eine getrennte Entwicklungsbranch-Anbindung, ohne Veröffentlichung auf main.
+
+## Vorauszahlungen für den Folgemonat · 3. Dezember 2026
+
+Die Monatsregel zeigt jetzt bereits den folgenden Fördermonat an. Dadurch lassen sich Vorauszahlungen Ende November dem Dezember und Ende Dezember dem Januar zuordnen. Kommende Fördermonate werden ausdrücklich gekennzeichnet. Das tatsächliche Bankbuchungsdatum bleibt einschließlich Jahresgrenzen unverändert; eine separate Förderzuordnung erzeugt keinen weiteren Kontoumsatz. Bestätigung bleibt erforderlich, es wird keine automatische Monatsend-Vermutung gespeichert. Monatswechsel-, Bestands- und Browserprüfungen decken die Vorauszahlung über den Jahreswechsel ab. Vor dem Aktualisieren der lokalen Testinstanz wurde eine konsistente Sicherung angelegt.
+
 ## Fortlaufende Monatszuschüsse · 3. Dezember 2026
 
 Klarstellung umgesetzt: Nur Mai bis November 2026 wurde einmalig rückwirkend im November ausgezahlt; ab Dezember erfolgt die Förderung laufend monatlich. Eine Kalenderregel ergänzt neue Fördermonate beim Monatswechsel nach Europe/Berlin ohne Konfigurationspflege oder Serverneustart. Vorhandene Zeitraum-Schlüssel und Zahlungszuordnungen bleiben erhalten. Erwartete Monatsmittel erzeugen keine tatsächlichen Zahlungseingänge. Zeitzonenwechsel, Jahreswechsel, Monatsfortschritt und Wiederöffnen bestätigter Zuordnungen werden mit einer kontrollierten Testuhr geprüft. Die lokale Testkonfiguration wurde nach Sicherung um die Regel ergänzt; produktive Dienste bleiben unverändert.

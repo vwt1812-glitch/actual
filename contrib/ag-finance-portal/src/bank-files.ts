@@ -256,10 +256,11 @@ export function parseSparkasseCSV(data: Buffer): BankFile {
       'CSV: Keine gebuchten Umsätze oder mehr als 10000 Buchungen gefunden. Vorgemerkte Umsätze werden nicht übernommen.',
     );
   }
-  if (pendingCount)
-    {warnings.push(
+  if (pendingCount) {
+    warnings.push(
       `${pendingCount === 1 ? '1 vorgemerkter Umsatz' : `${pendingCount} vorgemerkte Umsätze`} nicht übernommen. Bitte nach endgültiger Buchung erneut exportieren; überlappende Exporte werden abgeglichen.`,
-    );}
+    );
+  }
   return { account: [...accounts][0], format: 'csv', rows, warnings };
 }
 

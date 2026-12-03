@@ -9,6 +9,7 @@ import { chromium } from '@playwright/test';
 import { bankFileService } from '../src/bank-file-service.ts';
 import { portalServer } from '../src/server.ts';
 import { createStore } from '../src/store.ts';
+import { processOne } from '../src/workers.ts';
 const directory = mkdtempSync(join(tmpdir(), 'ag-browser-'));
 const config = JSON.parse(readFileSync('config.example.json', 'utf8'));
 let fundingDate = new Date('2026-12-03T12:00:00Z');
@@ -35,7 +36,7 @@ store.importTransactions('sim', [
 const server = portalServer(store, config, {
   origin: 'http://127.0.0.1:5011',
   secure: false,
-  publicDir: resolve('dist/public'),
+  publicDir: resolve(process.env.PORTAL_BUILD_DIR || 'dist', 'public'),
   bankFiles: bankFileService(store, config, {
     extract: async () =>
       `Sparkasse Beispiel\nIBAN: DE02120300000000202051\n03.12.2026 03.12.2026 Demo PDF | SIM-PDF -40,00 EUR`,
@@ -87,9 +88,18 @@ try {
     buffer: Buffer.from(pdf),
   };
   await page
+    .getByLabel('Upload-Kategorie der Positivliste', { exact: true })
+    .selectOption('software');
+  await page
     .getByLabel('Belege auswählen', { exact: true })
     .setInputFiles(file);
   await page.getByText('1 Belege gespeichert', { exact: false }).waitFor();
+  await processOne(
+    store,
+    async () =>
+      'Rechnungsnummer: SIM-2026-12\nZahlbetrag: 84,90 EUR\nRechnungsdatum: 1 Dezember 2026\nVerkauft von: Bürobedarf Beispiel',
+  );
+  await page.getByText('Bereit zur Prüfung', { exact: false }).waitFor();
   await page.getByLabel('Demo-Rechnung.pdf auswählen').check();
   await page.getByLabel(/^Positivlisten-Kategorie/).selectOption('software');
   await page
@@ -230,12 +240,13 @@ try {
     .getByText('1 neu · 0 bereits vorhanden.', { exact: false })
     .waitFor();
   assert.equal(store.transactions().length, 5);
+  fundingDate = new Date('2026-12-29T12:00:00Z');
   await uploadInput.setInputFiles({
     name: 'sparkasse-zuschuss-gebuehren.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(
       csvHeader +
-        'DE02120300000000202051;15.11.2026;37576,00;Stadt Beispiel;Zuschuss Mai bis November 2026;EUR\nDE02120300000000202051;30.11.2026;-11,90;Sparkasse;Kontofuehrungsgebuehren November;EUR\nDE02120300000000202051;01.12.2026;5368,00;Stadt Beispiel;Zuschuss Dezember 2026;EUR\n',
+        'DE02120300000000202051;15.11.2026;37576,00;Stadt Beispiel;Zuschuss Mai bis November 2026;EUR\nDE02120300000000202051;30.11.2026;-11,90;Sparkasse;Kontofuehrungsgebuehren November;EUR\nDE02120300000000202051;28.11.2026;5368,00;Stadt Beispiel;Zuschuss Dezember 2026;EUR\nDE02120300000000202051;28.12.2026;5368,00;Stadt Beispiel;Zuschuss Januar 2027;EUR\n',
     ),
   });
   await page
@@ -245,12 +256,12 @@ try {
     .getByRole('button', { name: 'Geprüfte Umsätze buchen', exact: true })
     .click();
   await page
-    .getByText('3 neu · 0 bereits vorhanden.', { exact: false })
+    .getByText('4 neu · 0 bereits vorhanden.', { exact: false })
     .waitFor();
   const payment = store.transactions().find(t => t.amountCents === 3757600)!;
   const decemberPayment = store
     .transactions()
-    .find(t => t.amountCents === 536800)!;
+    .find(t => t.amountCents === 536800 && t.date === '2026-11-28')!;
   const mayNovember = page.getByRole('group', {
     name: '2026-05 – 2026-11',
     exact: true,
@@ -294,6 +305,33 @@ try {
     .getByRole('button', { name: 'Zuschusszuordnung lösen', exact: true })
     .waitFor();
   assert.equal(store.financing().periods[1].remainingCents, 0);
+  const january = page.getByRole('group', {
+    name: '2027-01 – 2027-01',
+    exact: true,
+  });
+  await january.getByText('Kommender Fördermonat', { exact: false }).waitFor();
+  const januaryPayment = store
+    .transactions()
+    .find(t => t.amountCents === 536800 && t.date === '2026-12-28')!;
+  await january
+    .getByLabel('Eingegangenen Stadtzuschuss auswählen', { exact: true })
+    .selectOption(januaryPayment.id);
+  await january
+    .getByRole('button', {
+      name: 'Zahlung diesem Förderzeitraum zuordnen',
+      exact: true,
+    })
+    .click();
+  await january
+    .getByRole('button', { name: 'Zuschusszuordnung lösen', exact: true })
+    .waitFor();
+  assert.equal(store.financing().periods[2].isUpcoming, true);
+  assert.equal(store.financing().periods[2].remainingCents, 0);
+  assert.equal(
+    store.report(2026).find(row => row.transaction.id === januaryPayment.id)
+      ?.transaction.date,
+    '2026-12-28',
+  );
   fundingDate = new Date('2026-12-31T23:00:00Z');
   await page
     .getByRole('button', { name: 'Aktualisieren', exact: true })
@@ -302,8 +340,66 @@ try {
     .getByRole('group', { name: '2027-01 – 2027-01', exact: true })
     .waitFor();
   assert.equal(store.financing().periods[2].expectedCents, 536800);
-  assert.equal(store.financing().periods[2].receivedCents, 0);
-  assert.equal(store.transactions().length, 8);
+  assert.equal(store.financing().periods[2].receivedCents, 536800);
+  assert.equal(store.financing().periods[2].isUpcoming, false);
+  assert.equal(store.financing().periods[3].receivedCents, 0);
+  assert.equal(store.financing().periods[3].isUpcoming, true);
+  assert.equal(store.transactions().length, 9);
+  const adminUser = store.users().find(user => user.role === 'admin')!;
+  for (const [index, amount] of [1000, 2000].entries()) {
+    const doc = store.upload(
+      adminUser,
+      `Sammelrechnung-${index + 1}.pdf`,
+      Buffer.from(`%PDF-1.4 synthetic combined ${index}`),
+    ).id;
+    store.update(adminUser, [
+      {
+        id: doc,
+        version: 1,
+        fields: { amountCents: amount, date: '2026-12-02' },
+        assignment: {
+          responsible: adminUser.id,
+          fund: 'groupA',
+          kind: 'group',
+          eligible: false,
+          costTag: 'software',
+          budgetYear: 2026,
+        },
+      },
+    ]);
+  }
+  await page.getByRole('button', { name: 'Kontoumsätze', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Aktualisieren', exact: true })
+    .click();
+  const combinedRow = page.getByRole('article').filter({ hasText: 'Demo C' });
+  await combinedRow.locator('summary').click();
+  await combinedRow.getByLabel(/Sammelrechnung-1\.pdf/).check();
+  assert.equal(
+    await combinedRow
+      .getByRole('button', {
+        name: 'Rechnungen gemeinsam verknüpfen',
+        exact: true,
+      })
+      .isDisabled(),
+    true,
+  );
+  await combinedRow.getByLabel(/Sammelrechnung-2\.pdf/).check();
+  await combinedRow
+    .getByRole('button', {
+      name: 'Rechnungen gemeinsam verknüpfen',
+      exact: true,
+    })
+    .click();
+  await combinedRow
+    .locator('summary')
+    .filter({ hasText: 'Summe stimmt' })
+    .waitFor();
+  await page.screenshot({
+    path: `${out}/mobile-combined-receipts.png`,
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
   assert.equal(
     store.fundExpenses(2026).find(f => f.key === 'agGeneral')?.spentCents,
     1190,

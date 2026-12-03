@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { mergeCostGuide } from '../src/config.ts';
 import { validateConfig } from '../src/domain.ts';
 import type { Config } from '../src/domain.ts';
 import { createStore } from '../src/store.ts';
@@ -20,7 +21,7 @@ const example = JSON.parse(
   readFileSync('config.example.json', 'utf8'),
 ) as Config;
 delete example.actual;
-const config = validateConfig({ ...example, testMode: true });
+const config = validateConfig(mergeCostGuide({ ...example, testMode: true }));
 writeFileSync(
   resolve(directory, 'config.json'),
   JSON.stringify(config, null, 2),

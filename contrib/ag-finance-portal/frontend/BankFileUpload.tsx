@@ -139,7 +139,7 @@ export function BankFileUpload({
               {warning}
             </p>
           ))}
-          {!preview.actualEnabled && (
+          {!preview.actualEnabled && state.config.actualConfigured && (
             <p>
               <Trans>
                 Der Upload erfasst Umsätze dauerhaft im Portal. Die Übertragung
@@ -234,7 +234,7 @@ export function BankFileUpload({
               </Trans>
             </p>
           )}
-          {preview.pending.length > 0 && (
+          {preview.pending.length > 0 && state.config.actualConfigured && (
             <>
               <h3>
                 <Trans>Übertragung an Actual</Trans>
