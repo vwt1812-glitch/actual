@@ -1,5 +1,11 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Sparkassen-CSV aus dem Praxistest · 3. Dezember 2026
+
+Die bereitgestellte Originaldatei zeigte ein zusätzliches leeres Abschlussfeld in allen Umsatzzeilen, das in der Kopfzeile fehlt. Der Parser akzeptiert jetzt genau dieses zusätzliche Leerfeld; zusätzliche Inhalte und fehlende Spalten bleiben Fehler. Gemischte Dateien mit gebuchten und vorgemerkten Umsätzen liefern eine Vorschau der gebuchten Umsätze mit einem ausdrücklichen Hinweis auf ausgelassene Vormerkungen. Eine spätere endgültige Buchung wird beim erneuten Export einmal übernommen. Die Prüfungen für eigene Konten, EUR, Datums-/Betragswerte und Doppelimporte bleiben erhalten. Die Originaldatei wurde nur lokal geprüft und nicht ins Repository übernommen. Regressionstests verwenden ausschließlich synthetische Daten mit derselben Spaltenstruktur.
+
+43 Portaltests und strikter Build erfolgreich. Die Originaldatei liefert 44 gebuchte Umsätze und einen Hinweis auf eine ausgelassene Vormerkung; der reine Wiederholungsabgleich erkennt dieselben 44 Importschlüssel. Dabei wurden keine echten Umsätze gebucht. Vor dem Neustart der lokalen Testinstanz wurde eine konsistente SQLite-Sicherung im privaten Testverzeichnis erstellt; produktive Dienste bleiben unverändert.
+
 ## Lokale Testinstanz und Zuschussregeln · 3. Dezember 2026
 
 Eine leere Testinstanz mit fünf separaten Zufallspasswörtern und ohne Actual-/Bankverbindung eingerichtet. Daten, private Konfiguration, Passwörter und portable OCR-Werkzeuge liegen ausschließlich im ignorierten Datenverzeichnis. Der Windows-Starter setzt nur Prozessvariablen und bindet an Loopback; kein Pi-Zugriff und kein Produktivdeployment. Die lokale Verarbeitung wurde mit echten Text-PDF-, Scan-PDF-, JPEG- und Sparkassen-PDF-Beispielen geprüft.

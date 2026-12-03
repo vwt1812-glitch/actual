@@ -180,10 +180,16 @@ export function parseSparkasseCSV(data: Buffer): BankFile {
   const accounts = new Set<string>(),
     rows: BankRow[] = [];
   const warnings: string[] = [];
+  let pendingCount = 0;
   const amountInCents = header[positions.amount] === 'amountcents';
   for (let i = headerIndex + 1; i < table.length; i++) {
-    const cells = table[i];
+    let cells = table[i];
     if (cells.every(cell => !cell)) continue;
+    // Some Sparkasse exports append a delimiter to each data row, but not
+    // to the header. Only this one extra, empty cell can be discarded.
+    if (cells.length === header.length + 1 && cells.at(-1) === '') {
+      cells = cells.slice(0, -1);
+    }
     if (cells.length !== header.length) {
       throw new Error(
         `CSV: Zeile ${i + 1} hat eine abweichende Spaltenzahl; kein Import durchgeführt.`,
@@ -199,13 +205,9 @@ export function parseSparkasseCSV(data: Buffer): BankFile {
     if (get('currency') && get('currency').toUpperCase() !== 'EUR') {
       throw new Error('CSV: Nur EUR-Umsätze sind für dieses Konto zugelassen.');
     }
-    if (
-      /vorgemerkt|reserviert|pending/i.test(`${get('status')} ${get('kind')}`)
-    ) {
-      throw new Error(
-        'CSV: Vorgemerkte Umsätze bitte erst nach endgültiger Buchung importieren.',
-      );
-    }
+    const pending = /vorgemerkt|reserviert|pending/i.test(
+      `${get('status')} ${get('kind')}`,
+    );
     const date = bankDate(get('date'));
     const valueDate = get('valueDate') ? bankDate(get('valueDate')) : undefined;
     if (amountInCents && !/^[+-]?\d+$/.test(get('amount'))) {
@@ -231,6 +233,10 @@ export function parseSparkasseCSV(data: Buffer): BankFile {
         `CSV: Zeile ${i + 1} enthält weder Empfänger noch Verwendungszweck.`,
       );
     }
+    if (pending) {
+      pendingCount++;
+      continue;
+    }
     rows.push({
       date,
       valueDate,
@@ -246,8 +252,14 @@ export function parseSparkasseCSV(data: Buffer): BankFile {
     throw new Error('CSV: Der Export muss genau ein eigenes Konto enthalten.');
   }
   if (!rows.length || rows.length > 10000) {
-    throw new Error('CSV: Keine Umsätze oder mehr als 10000 Zeilen gefunden.');
+    throw new Error(
+      'CSV: Keine gebuchten Umsätze oder mehr als 10000 Buchungen gefunden. Vorgemerkte Umsätze werden nicht übernommen.',
+    );
   }
+  if (pendingCount)
+    {warnings.push(
+      `${pendingCount === 1 ? '1 vorgemerkter Umsatz' : `${pendingCount} vorgemerkte Umsätze`} nicht übernommen. Bitte nach endgültiger Buchung erneut exportieren; überlappende Exporte werden abgeglichen.`,
+    );}
   return { account: [...accounts][0], format: 'csv', rows, warnings };
 }
 

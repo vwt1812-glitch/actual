@@ -167,6 +167,147 @@ void test('CSV rejects mixed accounts, non-EUR, pending and partially malformed 
     .split('\r\n')[1];
   assert.throws(() => parseSparkasseCSV(Buffer.from(good + '\r\n' + second)));
 });
+void test('Sparkasse 18-column export accepts one extra empty trailing cell without dropping real data', async () => {
+  const header =
+    'Auftragskonto;Buchungstag;Valutadatum;Buchungstext;Verwendungszweck;Glaeubiger ID;Mandatsreferenz;Kundenreferenz (End-to-End);Sammlerreferenz;Lastschrift Ursprungsbetrag;Auslagenersatz Ruecklastschrift;Beguenstigter/Zahlungspflichtiger;Kontonummer/IBAN;BIC (SWIFT-Code);Betrag;Waehrung;Info;Kategorie';
+  // Entirely synthetic data reproducing the export's structure, not its contents.
+  const cells = [
+    account,
+    '01.12.2026',
+    '01.12.2026',
+    'UEBERWEISUNG',
+    'SIM-Rechnung',
+    '',
+    '',
+    'SIM-END-01',
+    '',
+    '',
+    '',
+    'Buero Beispiel',
+    'DE00000000000000000000',
+    'SIMBIC',
+    '-12,34',
+    'EUR',
+    'Umsatz gebucht',
+    'Buero',
+  ];
+  const row = cells.join(';');
+  const plain = Buffer.from(`${header}\r\n${row}\r\n`);
+  const exported = Buffer.from(`${header}\r\n${row};\r\n`);
+  assert.deepEqual(parseSparkasseCSV(exported), parseSparkasseCSV(plain));
+  assert.equal(
+    parseSparkasseCSV(exported).rows[0].notes,
+    'SIM-Rechnung SIM-END-01',
+  );
+  assert.throws(
+    () => parseSparkasseCSV(Buffer.from(`${header}\n${row};unexpected`)),
+    /Spaltenzahl/,
+  );
+  assert.throws(
+    () => parseSparkasseCSV(Buffer.from(`${header}\n${row};;`)),
+    /Spaltenzahl/,
+  );
+  assert.throws(
+    () =>
+      parseSparkasseCSV(
+        Buffer.from(`${header}\n${cells.slice(0, -1).join(';')}`),
+      ),
+    /Spaltenzahl/,
+  );
+  // An empty final named field still needs its own delimiter before the extra one.
+  assert.equal(
+    parseSparkasseCSV(
+      Buffer.from(`${header}\n${cells.slice(0, -1).join(';')};;`),
+    ).rows.length,
+    1,
+  );
+  const f = fixture();
+  try {
+    const first = await f.service.upload(
+      f.actor,
+      'sparkasse-export.csv',
+      exported,
+    );
+    await f.service.commit(
+      f.actor,
+      first.id,
+      first.version,
+      first.signature,
+      [],
+    );
+    const repeated = await f.service.upload(
+      f.actor,
+      'sparkasse-ohne-abschlussspalte.csv',
+      plain,
+    );
+    assert.equal(repeated.counts.duplicate, 1);
+    assert.equal(repeated.counts.new, 0);
+    assert.equal(f.store.transactions().length, 1);
+  } finally {
+    f.cleanup();
+  }
+});
+void test('mixed booked and pending exports skip reservations visibly and import them once after settlement', async () => {
+  const f = fixture();
+  try {
+    const lines = csv([
+      { date: '01.12.2026', notes: 'SIM-BOOKED' },
+      { date: '02.12.2026', notes: 'SIM-PENDING' },
+    ])
+      .toString()
+      .split('\r\n');
+    const original = lines
+      .map((line, i) => `${line};${i === 0 ? 'Info' : 'Umsatz gebucht'}`)
+      .join('\r\n');
+    const mixed = Buffer.from(
+      lines
+        .map(
+          (line, i) =>
+            `${line};${i === 0 ? 'Info' : i === 2 ? 'Umsatz vorgemerkt' : 'Umsatz gebucht'}`,
+        )
+        .join('\r\n'),
+    );
+    const preview = await f.service.upload(f.actor, 'with-pending.csv', mixed);
+    assert.equal(preview.counts.new, 1);
+    assert.match(
+      preview.file.warnings.join(' '),
+      /1 vorgemerkter Umsatz nicht übernommen/,
+    );
+    await f.service.commit(
+      f.actor,
+      preview.id,
+      preview.version,
+      preview.signature,
+      [],
+    );
+    const settled = await f.service.upload(
+      f.actor,
+      'settled.csv',
+      Buffer.from(original),
+    );
+    assert.equal(settled.counts.new, 1);
+    assert.equal(settled.counts.duplicate, 1);
+    await f.service.commit(
+      f.actor,
+      settled.id,
+      settled.version,
+      settled.signature,
+      [],
+    );
+    assert.equal(f.store.transactions().length, 2);
+    const malformedPending = mixed
+      .toString()
+      .split('\r\n')
+      .map((line, i) => (i === 2 ? line.replace('"-12,34"', '"broken"') : line))
+      .join('\r\n');
+    assert.throws(
+      () => parseSparkasseCSV(Buffer.from(malformedPending)),
+      /Betrag/,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
 void test('three months followed by overlapping four weeks imports only the seven new days', async () => {
   const f = fixture();
   try {
