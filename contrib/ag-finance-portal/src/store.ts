@@ -9,7 +9,14 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { candidates, cents, splitShared, validateFields } from './domain.ts';
+import {
+  candidates,
+  cents,
+  grantMonths,
+  isBankFee,
+  splitShared,
+  validateFields,
+} from './domain.ts';
 import type {
   Assignment,
   Config,
@@ -68,6 +75,8 @@ export function createStore(filename: string, config: Config) {
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, owner TEXT REFERENCES users(id), name TEXT NOT NULL, mime TEXT NOT NULL, hash TEXT UNIQUE NOT NULL, blob BLOB NOT NULL, fields TEXT NOT NULL DEFAULT '{}', assignment TEXT, version INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL DEFAULT 'pending', error TEXT, text TEXT NOT NULL DEFAULT '', published TEXT);
     CREATE TABLE IF NOT EXISTS transactions(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS grant_payments(transaction_id TEXT PRIMARY KEY REFERENCES transactions(id), period TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS fee_overrides(transaction_id TEXT PRIMARY KEY REFERENCES transactions(id), is_fee INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS links(document TEXT REFERENCES documents(id), transaction_id TEXT REFERENCES transactions(id), amount INTEGER NOT NULL, PRIMARY KEY(document,transaction_id));
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, detail TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS status(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -354,6 +363,24 @@ export function createStore(filename: string, config: Config) {
     }
     return atomic(() => {
       for (const t of rows) {
+        const grant = db
+          .prepare('SELECT period FROM grant_payments WHERE transaction_id=?')
+          .get(t.id);
+        const oldRow = grant
+          ? db.prepare('SELECT data FROM transactions WHERE id=?').get(t.id)
+          : null;
+        const old = oldRow
+          ? (JSON.parse(String(oldRow.data)) as Transaction)
+          : null;
+        if (
+          grant &&
+          old &&
+          (old.amountCents !== t.amountCents || old.date !== t.date)
+        ) {
+          throw new Error(
+            'Umsatzänderung widerspricht bestätigtem Zuschuss; Zuordnung zuerst lösen',
+          );
+        }
         const linked = Number(
           db
             .prepare(
@@ -429,6 +456,7 @@ export function createStore(filename: string, config: Config) {
                 "UPDATE bank_file_entries SET transaction_id=?,state='complete' WHERE transaction_id=?",
               ).run(t.id, String(stub.id));
             }
+            moveFinancialRules(String(stub.id), t.id);
             db.prepare('DELETE FROM transactions WHERE id=?').run(
               String(stub.id),
             );
@@ -562,6 +590,7 @@ export function createStore(filename: string, config: Config) {
       links: allLinks,
       users: users(),
       config: {
+        testMode: config.testMode === true,
         funds: config.funds.map(({ key, name, monthlyCents }) => ({
           key,
           name,
@@ -570,6 +599,7 @@ export function createStore(filename: string, config: Config) {
         costTags: config.costTags,
       },
       bank: status('bank'),
+      financing: financing(),
       missing: txs
         .filter(
           t =>
@@ -592,11 +622,14 @@ export function createStore(filename: string, config: Config) {
         const coveredCents = data.links
           .filter(l => l.transactionId === t.id)
           .reduce((s, l) => s + l.amount, 0);
+        const fee = feeAllocation(t, coveredCents);
         return {
           transaction: t,
+          bankFee: fee,
           missingReceipt: t.amountCents < 0 && coveredCents < -t.amountCents,
           missingAssignment:
             t.amountCents < 0 &&
+            !fee &&
             (docs.length === 0 || docs.some(d => !d.assignment)),
           documents: docs.map(d => {
             const amount =
@@ -610,9 +643,11 @@ export function createStore(filename: string, config: Config) {
               assignment: d.assignment,
               linkedCents: amount,
               fundAllocations: d.assignment
-                ? d.assignment.kind === 'shared'
-                  ? splitShared(amount, config.sharedWeights)
-                  : { [d.assignment.fund]: amount }
+                ? fee
+                  ? { [fee.fund]: amount }
+                  : d.assignment.kind === 'shared'
+                    ? splitShared(amount, config.sharedWeights)
+                    : { [d.assignment.fund]: amount }
                 : null,
             };
           }),
@@ -628,6 +663,15 @@ export function createStore(filename: string, config: Config) {
       0,
     );
     for (const row of rows) {
+      if (row.bankFee) {
+        if (row.bankFee.status === 'eligible') {
+          eligibleAssignedCents -= row.transaction.amountCents;
+        }
+        if (row.bankFee.status === 'ineligible') {
+          ineligibleAssignedCents -= row.transaction.amountCents;
+        }
+        continue;
+      }
       for (const document of row.documents) {
         const status = config.costTags.find(
           tag => tag.tag === document.assignment?.costTag,
@@ -646,6 +690,190 @@ export function createStore(filename: string, config: Config) {
       needsReviewCents:
         outgoingCents - eligibleAssignedCents - ineligibleAssignedCents,
     };
+  }
+  function feeAllocation(transaction: Transaction, coveredCents = 0) {
+    const rule = config.bankFees;
+    if (!rule || transaction.amountCents >= 0) return null;
+    const override = db
+      .prepare('SELECT is_fee FROM fee_overrides WHERE transaction_id=?')
+      .get(transaction.id);
+    if (!(override ? Boolean(override.is_fee) : isBankFee(transaction))) {
+      return null;
+    }
+    return {
+      fund: rule.fund,
+      costTag: rule.costTag,
+      status:
+        config.costTags.find(tag => tag.tag === rule.costTag)?.status ||
+        'review',
+      amountCents: Math.max(0, -transaction.amountCents - coveredCents),
+      automatic: !override,
+    };
+  }
+  function fundExpenses(year: number) {
+    const totals = new Map(config.funds.map(f => [f.key, 0]));
+    for (const row of report(year)) {
+      if (row.bankFee) {
+        totals.set(
+          row.bankFee.fund,
+          (totals.get(row.bankFee.fund) || 0) - row.transaction.amountCents,
+        );
+      } else {
+        for (const document of row.documents) {
+          for (const [fund, amount] of Object.entries(
+            document.fundAllocations || {},
+          )) {
+            totals.set(fund, (totals.get(fund) || 0) + amount);
+          }
+        }
+      }
+    }
+    return config.funds.map(f => ({
+      key: f.key,
+      name: f.name,
+      spentCents: totals.get(f.key) || 0,
+    }));
+  }
+  function financing() {
+    const txs = transactions();
+    const coverage = new Map<string, number>();
+    for (const link of links()) {
+      coverage.set(
+        link.transactionId,
+        (coverage.get(link.transactionId) || 0) + link.amount,
+      );
+    }
+    const payments = db
+      .prepare('SELECT transaction_id,period FROM grant_payments')
+      .all();
+    return {
+      version: Number(
+        db
+          .prepare(
+            "SELECT COALESCE(MAX(id),0) AS version FROM audit WHERE action='transaction.financial-rule'",
+          )
+          .get()?.version,
+      ),
+      periods: (config.grantPeriods || []).map(period => {
+        const months = grantMonths(period.from, period.through);
+        const selected = payments
+          .filter(p => p.period === period.key)
+          .map(p => txs.find(t => t.id === p.transaction_id))
+          .filter((t): t is Transaction => !!t);
+        const receivedCents = selected.reduce(
+          (sum, t) => sum + t.amountCents,
+          0,
+        );
+        const expectedCents = months.length * config.grantMonthlyCents;
+        return {
+          ...period,
+          months,
+          expectedCents,
+          receivedCents,
+          remainingCents: expectedCents - receivedCents,
+          transactionIds: selected.map(t => t.id),
+          funds: config.funds.map(f => ({
+            key: f.key,
+            name: f.name,
+            monthlyCents: f.monthlyCents,
+            periodCents: f.monthlyCents * months.length,
+          })),
+        };
+      }),
+      fees: txs
+        .filter(t => t.amountCents < 0)
+        .map(transaction => ({
+          transaction,
+          allocation: feeAllocation(
+            transaction,
+            coverage.get(transaction.id) || 0,
+          ),
+          overridden: !!db
+            .prepare('SELECT 1 FROM fee_overrides WHERE transaction_id=?')
+            .get(transaction.id),
+        }))
+        .filter(row => row.allocation || row.overridden),
+    };
+  }
+  function setFinancialRule(
+    actor: User,
+    transactionId: string,
+    expected: Transaction,
+    version: number,
+    input: { period?: string | null; bankFee?: boolean },
+  ) {
+    if (actor.role !== 'admin') throw new Error('Adminrechte erforderlich');
+    return atomic(() => {
+      const transaction = transactions().find(t => t.id === transactionId);
+      if (
+        !transaction ||
+        JSON.stringify(transaction) !== JSON.stringify(expected) ||
+        version !== financing().version
+      ) {
+        throw new Error('Konflikt: Umsatz und Zuordnungen neu laden');
+      }
+      if ('period' in input) {
+        if (
+          input.period !== null &&
+          (typeof input.period !== 'string' || transaction.amountCents <= 0)
+        ) {
+          throw new Error('Zuordnung des Zuschusses prüfen');
+        }
+        const period = financing().periods.find(p => p.key === input.period);
+        if (input.period !== null && !period) {
+          throw new Error('Finanzierungszeitraum fehlt');
+        }
+        const previous = db
+          .prepare('SELECT period FROM grant_payments WHERE transaction_id=?')
+          .get(transactionId);
+        if (
+          period &&
+          period.receivedCents +
+            (previous?.period === period.key ? 0 : transaction.amountCents) >
+            period.expectedCents
+        ) {
+          throw new Error('Zuordnung überschreitet den Zuschuss des Zeitraums');
+        }
+        db.prepare('DELETE FROM grant_payments WHERE transaction_id=?').run(
+          transactionId,
+        );
+        if (period) {
+          db.prepare('INSERT INTO grant_payments VALUES(?,?)').run(
+            transactionId,
+            period.key,
+          );
+        }
+      } else if (
+        typeof input.bankFee === 'boolean' &&
+        transaction.amountCents < 0 &&
+        config.bankFees
+      ) {
+        db.prepare(
+          'INSERT INTO fee_overrides VALUES(?,?) ON CONFLICT(transaction_id) DO UPDATE SET is_fee=excluded.is_fee',
+        ).run(transactionId, Number(input.bankFee));
+      } else {
+        throw new Error('Zuordnung prüfen');
+      }
+      audit(actor.id, 'transaction.financial-rule', transactionId, input);
+    });
+  }
+  function moveFinancialRules(previousId: string, nextId: string) {
+    for (const table of ['grant_payments', 'fee_overrides']) {
+      const previous = db
+        .prepare(`SELECT * FROM ${table} WHERE transaction_id=?`)
+        .get(previousId);
+      if (!previous) continue;
+      if (
+        db.prepare(`SELECT 1 FROM ${table} WHERE transaction_id=?`).get(nextId)
+      ) {
+        throw new Error(
+          'Konflikt: Finanzzuordnungen bei Importzusammenführung prüfen',
+        );
+      }
+      db.prepare(
+        `UPDATE ${table} SET transaction_id=? WHERE transaction_id=?`,
+      ).run(nextId, previousId);
+    }
   }
   return {
     db,
@@ -669,6 +897,10 @@ export function createStore(filename: string, config: Config) {
     snapshot,
     report,
     fundingCheck,
+    fundExpenses,
+    financing,
+    setFinancialRule,
+    moveFinancialRules,
     claimJob,
     finishJob,
     blob: (id: string) => {

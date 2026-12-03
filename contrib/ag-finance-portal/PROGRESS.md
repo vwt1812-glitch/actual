@@ -1,5 +1,13 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Lokale Testinstanz und Zuschussregeln · 3. Dezember 2026
+
+Eine leere Testinstanz mit fünf separaten Zufallspasswörtern und ohne Actual-/Bankverbindung eingerichtet. Daten, private Konfiguration, Passwörter und portable OCR-Werkzeuge liegen ausschließlich im ignorierten Datenverzeichnis. Der Windows-Starter setzt nur Prozessvariablen und bindet an Loopback; kein Pi-Zugriff und kein Produktivdeployment. Die lokale Verarbeitung wurde mit echten Text-PDF-, Scan-PDF-, JPEG- und Sparkassen-PDF-Beispielen geprüft.
+
+Die Nutzerangabe für Mai bis November **2026** ist als Förderzeitraum mit 37.576 EUR hinterlegt. Zahlungseingang muss nach dem CSV-Import bestätigt werden; Zeitraum und Buchungsdatum bleiben getrennt. Monatlich unverändert 2.000 / 1.000 / 1.000 / 1.000 / 368 EUR. Bankgebühren werden konservativ erkannt und AG Allgemein belastet, mit Admin-Korrektur, Auditlog und Konfliktprüfung. Keine erfundenen Monatsbuchungen oder Förderfreigaben. Belege verhindern keine Gebührenzuordnung und verursachen keine Doppelzählung; fehlende Nachweise bleiben sichtbar. Zuschusszuordnungen und Gebührenkorrekturen bleiben bei der späteren Auflösung lokaler Import-IDs erhalten. Der bestehende Berichtsdienst bleibt unverändert.
+
+Validierung: 41 Portaltests erfolgreich, strikter Portal-Build und Hauptprojekt-Typprüfung erfolgreich. Browserfluss mit CSV-/PDF-Import, Zuschussbestätigung, Gebührenkorrektur und schmalen Ansichten geprüft. Die tatsächlich laufende lokale Testinstanz separat geprüft: Anmeldung funktioniert, fünf Konten, null Umsätze, null Belege, Testmodus aktiv und noch kein Zuschusseingang bestätigt. Keine Nutzerdateien importiert.
+
 ## Sparkassen-Dateiimport · 3. Dezember 2026
 
 CSV-/PDF-Upload mit persistenter Vorschau, Kontoabgleich, expliziter Buchungsbestätigung, Importhistorie und Wiederholschutz ergänzt. Sparkassen-CSV-Spalten und Kodierungen werden erkannt. PDF-Zeilen bleiben prüfpflichtig; unlesbare Layouts führen zu keinem Import. Die alte technische CSV-Schnittstelle bleibt kompatibel, ist aber nicht mehr der sichtbare Uploadweg.

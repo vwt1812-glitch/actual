@@ -133,7 +133,14 @@ try {
   await page
     .getByText('Positivliste: förderfähig zugeordnet', { exact: true })
     .waitFor();
-  assert.equal(await page.getByText('84,90 €', { exact: true }).count(), 2);
+  assert.equal(
+    await page
+      .getByText('Tatsächliche Kontoausgaben', { exact: true })
+      .locator('..')
+      .getByText('84,90 €', { exact: true })
+      .count(),
+    1,
+  );
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: `${out}/desktop-report.png`, fullPage: true });
   await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
@@ -220,6 +227,70 @@ try {
     .getByText('1 neu · 0 bereits vorhanden.', { exact: false })
     .waitFor();
   assert.equal(store.transactions().length, 5);
+  await uploadInput.setInputFiles({
+    name: 'sparkasse-zuschuss-gebuehren.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      csvHeader +
+        'DE02120300000000202051;15.11.2026;37576,00;Stadt Beispiel;Zuschuss Mai bis November 2026;EUR\nDE02120300000000202051;30.11.2026;-11,90;Sparkasse;Kontofuehrungsgebuehren November;EUR\n',
+    ),
+  });
+  await page
+    .getByRole('heading', { name: /sparkasse-zuschuss-gebuehren\.csv/ })
+    .waitFor();
+  await page
+    .getByRole('button', { name: 'Geprüfte Umsätze buchen', exact: true })
+    .click();
+  await page
+    .getByText('2 neu · 0 bereits vorhanden.', { exact: false })
+    .waitFor();
+  const payment = store.transactions().find(t => t.amountCents === 3757600)!;
+  await page
+    .getByLabel('Eingegangenen Stadtzuschuss auswählen', { exact: true })
+    .selectOption(payment.id);
+  await page
+    .getByRole('button', {
+      name: 'Zahlung diesem Förderzeitraum zuordnen',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole('button', { name: 'Zuschusszuordnung lösen', exact: true })
+    .waitFor();
+  assert.equal(store.financing().periods[0].remainingCents, 0);
+  assert.equal(
+    store.fundExpenses(2026).find(f => f.key === 'agGeneral')?.spentCents,
+    1190,
+  );
+  const funding = page
+    .getByRole('heading', {
+      name: 'Stadtzuschüsse und Bankgebühren',
+      exact: true,
+    })
+    .locator('..');
+  await funding.screenshot({ path: `${out}/mobile-financing.png` });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await page
+    .getByRole('button', { name: 'Fehlerkennung korrigieren', exact: true })
+    .click();
+  await page
+    .getByRole('button', { name: 'Als Bankgebühr zuordnen', exact: true })
+    .waitFor();
+  assert.equal(
+    store.fundExpenses(2026).find(f => f.key === 'agGeneral')?.spentCents,
+    0,
+  );
+  await page
+    .getByRole('button', { name: 'Als Bankgebühr zuordnen', exact: true })
+    .click();
+  await page
+    .getByRole('button', { name: 'Fehlerkennung korrigieren', exact: true })
+    .waitFor();
   await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(
     await page

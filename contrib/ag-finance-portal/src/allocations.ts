@@ -42,6 +42,7 @@ export function allocationPlan(
   const links = store.links().filter(l => l.transactionId === transaction.id);
   if (
     transaction.id.startsWith('csv:') ||
+    transaction.id.startsWith('bank-file:') ||
     transaction.amount >= 0 ||
     links.reduce((s, l) => s + l.amount, 0) !== -transaction.amount
   ) {
@@ -52,6 +53,22 @@ export function allocationPlan(
     amount: l.amount,
   }));
   if (docs.some(d => !d.doc.assignment)) throw new Error('Zuordnung fehlt');
+  const fee = store
+    .financing()
+    .fees.find(row => row.transaction.id === transaction.id)?.allocation;
+  if (
+    fee &&
+    docs.some(
+      ({ doc }) =>
+        doc.assignment?.fund !== fee.fund ||
+        doc.assignment.costTag !== fee.costTag ||
+        doc.assignment.kind !== 'general',
+    )
+  ) {
+    throw new Error(
+      'Zuordnung: Bankgebühr benötigt AG Allgemein und die konfigurierte Gebührenkategorie; Belegzuordnung zuerst korrigieren',
+    );
+  }
   const tags = new Set(docs.map(d => d.doc.assignment?.costTag));
   if (tags.size !== 1) {
     throw new Error(

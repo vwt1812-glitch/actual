@@ -217,6 +217,12 @@ section {
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
+.financing-fee.bank-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
 .receipt-head {
   display: flex;
   justify-content: space-between;

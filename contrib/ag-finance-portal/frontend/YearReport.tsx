@@ -11,6 +11,7 @@ export function YearReport() {
     null,
   );
   const [error, setError] = useState('');
+  const [funds, setFunds] = useState<ReturnType<Store['fundExpenses']>>([]);
   const [loading, setLoading] = useState(false);
   async function load() {
     setLoading(true);
@@ -18,8 +19,10 @@ export function YearReport() {
     try {
       const result = await api<{
         fundingCheck: ReturnType<Store['fundingCheck']>;
+        fundExpenses: ReturnType<Store['fundExpenses']>;
       }>(`report?year=${year}`);
       setCheck(result.fundingCheck);
+      setFunds(result.fundExpenses);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Fehler');
     } finally {
@@ -47,6 +50,24 @@ export function YearReport() {
       {error && <p role="alert">{error}</p>}
       {check && (
         <>
+          <h3>
+            <Trans>Ausgaben nach Budget</Trans>
+          </h3>
+          <dl className="funds">
+            {funds.map(fund => (
+              <div key={fund.key}>
+                <dt>{fund.name}</dt>
+                <dd>{euro(fund.spentCents)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            <Trans>
+              Enthält zugeordnete Beleganteile und Bankgebühren aus AG
+              Allgemein. Noch nicht zugeordnete andere Ausgaben fehlen in dieser
+              Budgetaufteilung.
+            </Trans>
+          </p>
           <dl className="funds">
             <div>
               <dt>

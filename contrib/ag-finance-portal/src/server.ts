@@ -207,6 +207,8 @@ export function portalServer(
           year,
           transactions: store.report(year),
           fundingCheck: store.fundingCheck(year),
+          fundExpenses: store.fundExpenses(year),
+          financing: store.financing(),
           unlinkedDocuments: store
             .documents()
             .filter(
@@ -224,6 +226,18 @@ export function portalServer(
       }
       if (path === '/api/audit' && req.method === 'GET') {
         json(res, store.auditLog());
+        return;
+      }
+      if (path === '/api/financial-rule' && req.method === 'POST') {
+        const input = JSON.parse((await body(req)).toString());
+        store.setFinancialRule(
+          actor,
+          input.transactionId,
+          input.expected,
+          input.version,
+          input.rule || {},
+        );
+        json(res, { ok: true });
         return;
       }
       if (path === '/api/bank-files' && req.method === 'GET') {

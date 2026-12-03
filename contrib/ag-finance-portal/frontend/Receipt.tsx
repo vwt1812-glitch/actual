@@ -30,8 +30,23 @@ export function Receipt({
     (state.user.role === 'admin' || d.owner === state.user.id) && !d.published;
   const matching = state.documents.find(doc => doc.id === d.id)?.matching;
   const ownLinks = state.links.filter(l => l.document === d.id);
+  const bankFee = state.financing.fees.some(
+    row =>
+      row.allocation &&
+      ownLinks.some(link => link.transactionId === row.transaction.id),
+  );
   return (
     <article className="receipt">
+      {bankFee && (
+        <p className="notice">
+          <Trans>
+            Mit einer Bankgebühr verknüpft: Die Budgetauswertung belastet AG
+            Allgemein. Für einen Actual-Entwurf bitte auch die Belegzuordnung
+            auf AG Allgemein und Bankgebühren setzen. Förderfähigkeit bleibt
+            separat zu prüfen.
+          </Trans>
+        </p>
+      )}
       <div className="receipt-head">
         <label>
           <input

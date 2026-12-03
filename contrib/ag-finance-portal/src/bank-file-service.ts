@@ -429,6 +429,7 @@ export function bankFileService(
           entry.transactionId.startsWith('bank-file:') ||
           entry.transactionId.startsWith('csv:')
         ) {
+          store.moveFinancialRules(entry.transactionId, transaction.id);
           store.db
             .prepare('DELETE FROM transactions WHERE id=?')
             .run(entry.transactionId);

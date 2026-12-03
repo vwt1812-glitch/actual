@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Trans } from 'react-i18next';
 
 import { BankFileUpload } from './BankFileUpload.tsx';
+import { Financing } from './Financing.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
 import { UserSettings } from './UserSettings.tsx';
@@ -20,6 +21,7 @@ export function Admin({
   return (
     <>
       <BankFileUpload state={state} busy={busy} run={run} />
+      <Financing state={state} busy={busy} run={run} />
       <section>
         <h2>
           <Trans>Umsätze einlesen</Trans>

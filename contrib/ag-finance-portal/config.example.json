@@ -1,10 +1,18 @@
 {
   "grantMonthlyCents": 536800,
+  "grantPeriods": [
+    { "key": "city-2026-may-nov", "from": "2026-05", "through": "2026-11" }
+  ],
+  "bankFees": { "fund": "agGeneral", "costTag": "bankgebuehren" },
   "funds": [
     { "key": "groupA", "name": "Politbande", "monthlyCents": 200000 },
     { "key": "groupB", "name": "Linke Liste", "monthlyCents": 100000 },
     { "key": "groupC", "name": "Tierschutzpartei", "monthlyCents": 100000 },
-    { "key": "groupD", "name": "PIRATEN & Humanisten", "monthlyCents": 100000 },
+    {
+      "key": "groupD",
+      "name": "PIRATEN & Humanisten e.V.",
+      "monthlyCents": 100000
+    },
     { "key": "agGeneral", "name": "AG Allgemein", "monthlyCents": 36800 }
   ],
   "sharedWeights": [
@@ -14,6 +22,11 @@
     ["groupD", 1]
   ],
   "costTags": [
+    {
+      "tag": "bankgebuehren",
+      "label": "Bankgebühren (Förderstatus prüfen)",
+      "status": "review"
+    },
     {
       "tag": "software",
       "label": "Software (Beispiel, lokal prüfen)",

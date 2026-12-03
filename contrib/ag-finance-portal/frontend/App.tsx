@@ -7,6 +7,7 @@ import { Trans } from 'react-i18next';
 import type { Assignment } from '../src/domain.ts';
 
 import { Admin } from './Admin.tsx';
+import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
 import { Receipt } from './Receipt.tsx';
 import { api, euro } from './shared.ts';
@@ -198,6 +199,14 @@ export function App() {
         ))}
       </nav>
       <main>
+        {state.config.testMode && (
+          <p className="notice" role="status">
+            <Trans>
+              Getrennte Testinstanz · Uploads und Zuordnungen bleiben in dieser
+              Testdatenbank. Keine Verbindung zu Actual oder zur Bank.
+            </Trans>
+          </p>
+        )}
         <div className="title">
           <div>
             <h1>
@@ -402,9 +411,11 @@ export function App() {
                         {transaction.notes}
                       </p>
                       <small>
-                        {state.missing.includes(transaction.id)
-                          ? t('Beleg fehlt')
-                          : t('Beleg verknüpft')}
+                        {transaction.amountCents >= 0
+                          ? t('Einnahme')
+                          : state.missing.includes(transaction.id)
+                            ? t('Beleg fehlt')
+                            : t('Beleg verknüpft')}
                       </small>
                     </div>
                     <strong className="amount">
@@ -422,6 +433,7 @@ export function App() {
         )}
         {page === 'reports' && (
           <>
+            <Financing state={state} />
             <section>
               <h2>
                 <Trans>Monatliche Mittel</Trans>

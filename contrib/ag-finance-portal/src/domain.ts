@@ -27,6 +27,7 @@ export type Assignment = {
   eligible: boolean;
 };
 export type Config = {
+  testMode?: boolean;
   funds: {
     key: string;
     name: string;
@@ -34,6 +35,8 @@ export type Config = {
     categoryId?: string;
   }[];
   grantMonthlyCents: number;
+  grantPeriods?: { key: string; from: string; through: string }[];
+  bankFees?: { fund: string; costTag: string };
   sharedWeights: [string, number][];
   costTags: { tag: string; label: string; status: string }[];
   actual?: {
@@ -65,6 +68,30 @@ export function cents(value: unknown): number {
   return value;
 }
 export function validateConfig(config: Config): Config {
+  if (config.testMode && config.actual) {
+    throw new Error('Finanztest darf keine Actual-Verbindung enthalten');
+  }
+  const months = new Set<string>();
+  const keys = new Set<string>();
+  for (const period of config.grantPeriods || []) {
+    if (!period.key || keys.has(period.key)) {
+      throw new Error('Finanzierungszeitraum prüfen');
+    }
+    keys.add(period.key);
+    for (const month of grantMonths(period.from, period.through)) {
+      if (months.has(month)) {
+        throw new Error('Finanzierungszeiträume überschneiden sich');
+      }
+      months.add(month);
+    }
+  }
+  if (
+    config.bankFees &&
+    (!config.funds.some(f => f.key === config.bankFees?.fund) ||
+      !config.costTags.some(t => t.tag === config.bankFees?.costTag))
+  ) {
+    throw new Error('Finanzierung der Bankgebühren prüfen');
+  }
   if (
     config.funds.length !== 5 ||
     new Set(config.funds.map(f => f.key)).size !== 5 ||
@@ -85,6 +112,39 @@ export function validateConfig(config: Config): Config {
     throw new Error('Gemeinschaftsanteile prüfen');
   }
   return config;
+}
+export function grantMonths(from: string, through: string): string[] {
+  const valid = (month: string) => /^20\d{2}-(0[1-9]|1[0-2])$/.test(month);
+  if (!valid(from) || !valid(through) || through < from) {
+    throw new Error('Finanzierungszeitraum prüfen');
+  }
+  const months: string[] = [];
+  for (let month = from; month <= through;) {
+    months.push(month);
+    if (months.length > 120) {
+      throw new Error('Finanzierungszeitraum ist zu lang');
+    }
+    const [year, value] = month.split('-').map(Number);
+    month =
+      value === 12
+        ? `${year + 1}-01`
+        : `${year}-${String(value + 1).padStart(2, '0')}`;
+  }
+  return months;
+}
+export function isBankFee(transaction: Transaction): boolean {
+  if (transaction.amountCents >= 0) return false;
+  // Only explicit banking terms; a vendor's invoice/handling fee is not enough.
+  const text = `${transaction.payee || ''} ${transaction.notes || ''}`
+    .normalize('NFKC')
+    .toLowerCase();
+  return (
+    /\b(kontoführungsgebühr\w*|kontofuehrungsgebuehr\w*|kontoführung\w*|kontofuehrung\w*|kontopreis\w*|kontoentgelt\w*|bankgebühr\w*|bankgebuehr\w*|entgeltabrechnung|entgeltabschluss)\b/u.test(
+      text,
+    ) ||
+    (/sparkasse/i.test(transaction.payee || '') &&
+      /\b(entgelt|gebühren|gebuehren)\b/u.test(text))
+  );
 }
 export function splitShared(
   amount: number,

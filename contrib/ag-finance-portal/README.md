@@ -46,6 +46,22 @@ node dist/server.js
 
 ## Private Einrichtung nach Freigabe
 
+### Getrennte lokale Testinstanz
+
+`node scripts/setup-test-instance.ts` erzeugt unter `data/test-instance` eine **leere** Datenbank, eine eigene Konfiguration und fünf zufällig geschützte Testkonten. Vorhandene Testdaten werden nicht überschrieben. Die privaten Passwörter stehen in `data/test-instance/ZUGANGSDATEN.txt`; der ganze Datenordner ist von Git ausgeschlossen. Die Demo-Passwörter gelten hier nicht.
+
+Nach dem Build startet `./Start-TestInstance.ps1` den Dienst unter `http://127.0.0.1:5010`. Poppler und Tesseract mit `deu`/`eng` müssen verfügbar sein; unter Windows erkennt der Starter auch portable Werkzeuge in `data/test-instance/tools/poppler` und `data/test-instance/tools/tesseract`. Nur das Prozessumfeld wird angepasst. Nach einem Computerneustart den Starter erneut ausführen; Uploads bleiben erhalten. Es wird kein Systemdienst installiert. Der Test ist nur auf diesem Computer erreichbar; Handy-Zugriff benötigt eine gesondert abgesicherte Testbereitstellung.
+
+Die Testkonfiguration enthält `testMode: true` und keine Actual-Verbindung. Diese Kombination wird geprüft. Der Starter deaktiviert Bank-Sync, Actual-Dateibuchung und Receipt-Veröffentlichung. Eigene CSV-Exporte unter **Verwaltung → Sparkassen-Umsätze hochladen** bestätigen, danach Rechnungen im **Belegeingang** hochladen. Erkennung und Zuordnungsvorschläge laufen lokal und müssen geprüft werden. Die Positivliste ist eine Beispielkonfiguration. Fehlende historische Anfangsbestände werden nicht aus Umsatzdateien erfunden.
+
+### Sammelzuschuss und Bankgebühren
+
+Für Mai bis November 2026 sind sieben Monatszuschüsse à 5.368 EUR vorgesehen: zusammen **37.576 EUR**, davon Politbande 14.000 EUR, Linke Liste 7.000 EUR, Tierschutzpartei 7.000 EUR, PIRATEN & Humanisten e.V. 7.000 EUR und AG Allgemein 2.576 EUR. Unter **Verwaltung → Stadtzuschüsse und Bankgebühren** ordnet ein Admin die tatsächlich importierte Sammelzahlung dem Förderzeitraum zu. Das erzeugt keine weiteren Kontoumsätze; Fördermonate und Buchungsdatum bleiben getrennt. Teilzahlungen sind bis zur erwarteten Gesamtsumme möglich. Ohne Bestätigung wird kein Zuschuss als eingegangen angezeigt. Überschneidende Förderzeiträume, Überzuordnungen und veraltete Bearbeitungsstände werden abgefangen; Änderungen werden protokolliert.
+
+Explizit bezeichnete Kontoführungsgebühren, Kontoentgelte und Entgeltabrechnungen belasten automatisch **AG Allgemein**, auch bei vorhandenen Umsätzen. Admins können weitere Gebühren zuordnen und Fehlerkennungen korrigieren. Es zählen nur tatsächlich gebuchte Beträge; fehlende Monate werden nicht geschätzt. Die Budgetaufteilung zählt Gebühren mit Beleg nur einmal und belastet keine Mitgliedsgruppe. Vor einem Actual-Zuordnungsentwurf müssen Gebührenbeleg und Gebührenregel übereinstimmen. Fehlende Nachweise bleiben sichtbar. Die Förderfähigkeit richtet sich separat nach der privaten Positivliste; die mitgelieferte Gebührenkategorie steht auf **Noch zu prüfen**.
+
+### Produktivkonfiguration
+
 1. `config.example.json` lokal nach `config.json` kopieren. Gruppenschlüssel, IDs, Positivlisten-Tags und Status aus der privaten `ag-budget-reporting/config.cjs` übernehmen. Die Beispiel-Tags sind keine bestätigte Förderliste. Exakt dieselben Schlüssel und dieselbe Reihenfolge der Gruppen verwenden; keine produktive Konfiguration committen.
 2. Fünf persönliche Konten mit starken unterschiedlichen Passwörtern anlegen. Das CLI liest das Passwort über stdin, damit es nicht als Prozessargument erscheint: `node src/users.ts add NAME admin|member GRUPPENSCHLÜSSEL`. Mindestens ein Admin ist nötig. Eine sichere lokale Passwortzuführung nutzen und keine Kennwörter in der Shell-Historie speichern. `node src/users.ts list` zeigt die Konten. Rollen und Standardgruppierungen können Admins später im Portal ändern; betroffene Sitzungen werden widerrufen.
 3. Optional `actual` in der privaten Konfiguration ergänzen:
