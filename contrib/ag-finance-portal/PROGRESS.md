@@ -33,8 +33,17 @@ Die vollständige Typprüfung ist nach Korrektur des mobilen Receipt-Fehlers erf
 
 ## Noch vor Produktivfreigabe
 
+### Ergänzung vom 3. Dezember 2026
+
+Die erste GitHub-Prüfung deckte einen Containerfehler auf: npm ließ die zunächst optionale Actual-API nach einem nativen Installationsproblem im schlanken Basisimage weg. Die API ist jetzt eine erforderliche Abhängigkeit; die Build-Stufe enthält Python, Make, G++ und CA-Zertifikate. Die Laufzeitstufe enthält weiterhin keine Compiler. Der korrigierte Lauf [47088493587](https://github.com/vwt1812-glitch/actual/actions/runs/47088493587) bestand: 16 Tests, TypeScript-/Portal-Build, Docker-Imagebau und reale lokale Texterkennung für Text-PDF, JPEG und Scan-PDF ohne Netzwerk. Auch die native SQLite-Bibliothek der Actual-API wurde dabei erfolgreich mit einer reinen In-Memory-Datenbank geprüft. ARM64 und Handyfotos aus dem tatsächlichen Einsatz bleiben gesonderte Freigabepunkte.
+
+Die Förderprüfung wurde ergänzt: Alle Kontoausgaben bleiben sichtbar; förderfähig zugeordnete, nicht förderfähige und ungeklärte Anteile werden getrennt summiert. Ein Test mit 21000 Cent tatsächlichen Ausgaben prüft 11000 Cent förderfähige und 10000 Cent nicht förderfähige Zuordnung, ohne eine Buchung zu löschen. Der Altdienst bleibt unverändert; seine Restmittelberechnung aus allen Ist-Ausgaben muss vor einer endgültigen Förderabrechnung separat korrigiert oder fachlich abgeglichen werden.
+
+### Verbleibende Freigabepunkte
+
 - Echte fünf Identitäten, private Kategorien/IDs und bestätigte Positivlisten-Konfiguration lokal setzen; Passwörter/Secrets nicht im Repository speichern.
-- Docker-/ARM64-Build, lokale Poppler-/Tesseract-Ausführung mit Text-PDF, Scan-PDF und Handyfoto sowie Restore in ein separates Volume prüfen.
+- ARM64-Build, reale Handyfotos und Restore in ein separates Deployment-Volume prüfen. Der Linux-amd64-Container sowie synthetische Text-PDF-, Scan-PDF- und JPEG-Verarbeitung sind in GitHub CI geprüft.
+- Förderfähige Endabrechnung vom vollständigen Konto-Istbestand trennen; die vorhandene Restmittel-/Rückzahlungsberechnung nicht ungeprüft verwenden.
 - Actual-API 26.10.0 gegen die Zielinstanz und die vorhandene Receipt-API mit einem **separaten Testbudget** prüfen; keine Bankautorisierung voraussetzen.
 - Kategorie-/Tag-Entwürfe bislang manuell in Actual übernehmen; sichere automatische Übernahme benötigt ein Konzept für konkurrierende Änderungen außerhalb des Portals.
 - Enable Banking für das Geschäftskonto separat einrichten und erst nach Freigabe aktivieren; End-to-End-Banktest noch ausstehend.

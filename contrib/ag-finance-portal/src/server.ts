@@ -202,6 +202,7 @@ export function portalServer(
         json(res, {
           year,
           transactions: store.report(year),
+          fundingCheck: store.fundingCheck(year),
           unlinkedDocuments: store
             .documents()
             .filter(

@@ -529,6 +529,34 @@ export function createStore(filename: string, config: Config) {
         };
       });
   }
+  function fundingCheck(year: number) {
+    const rows = report(year).filter(row => row.transaction.amountCents < 0);
+    let eligibleAssignedCents = 0;
+    let ineligibleAssignedCents = 0;
+    const outgoingCents = rows.reduce(
+      (sum, row) => sum - row.transaction.amountCents,
+      0,
+    );
+    for (const row of rows) {
+      for (const document of row.documents) {
+        const status = config.costTags.find(
+          tag => tag.tag === document.assignment?.costTag,
+        )?.status;
+        if (status === 'eligible') {
+          eligibleAssignedCents += document.linkedCents;
+        } else if (status === 'ineligible') {
+          ineligibleAssignedCents += document.linkedCents;
+        }
+      }
+    }
+    return {
+      outgoingCents,
+      eligibleAssignedCents,
+      ineligibleAssignedCents,
+      needsReviewCents:
+        outgoingCents - eligibleAssignedCents - ineligibleAssignedCents,
+    };
+  }
   return {
     db,
     atomic,
@@ -550,6 +578,7 @@ export function createStore(filename: string, config: Config) {
     status,
     snapshot,
     report,
+    fundingCheck,
     claimJob,
     finishJob,
     blob: (id: string) => {

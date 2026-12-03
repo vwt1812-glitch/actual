@@ -282,6 +282,12 @@ void test('idempotent import, partial reimbursements, combined payments and miss
       { transactionId: 'one', amount: 10000 },
     ]);
     assert.equal(f.store.snapshot().missing.length, 0);
+    assert.deepEqual(f.store.fundingCheck(2026), {
+      outgoingCents: 21000,
+      eligibleAssignedCents: 11000,
+      ineligibleAssignedCents: 10000,
+      needsReviewCents: 0,
+    });
     const report = f.store.report(2026);
     assert.equal(report.length, 3);
     assert.equal(

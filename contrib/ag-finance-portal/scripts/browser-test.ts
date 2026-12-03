@@ -122,6 +122,13 @@ try {
   await page
     .getByRole('heading', { name: 'Monatliche Mittel', exact: true })
     .waitFor();
+  await page
+    .getByRole('button', { name: 'Förderzuordnungen prüfen', exact: true })
+    .click();
+  await page
+    .getByText('Positivliste: förderfähig zugeordnet', { exact: true })
+    .waitFor();
+  assert.equal(await page.getByText('84,90 €', { exact: true }).count(), 2);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: `${out}/desktop-report.png`, fullPage: true });
   await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
