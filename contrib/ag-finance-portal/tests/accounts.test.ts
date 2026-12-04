@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { candidates, extractFields } from '../src/domain.ts';
+import { batchCandidates, candidates, extractFields } from '../src/domain.ts';
 import type { Assignment, Config, Transaction } from '../src/domain.ts';
 import {
   annualReport,
@@ -201,6 +201,70 @@ void test('moving an invoice from AG General to its owner group updates the avai
   } finally {
     f.close();
   }
+});
+void test('batch matching uses the sum and evidence from all invoices, never a partial sum or an inflated repeated score', () => {
+  const bills = [
+    {
+      amountCents: 101,
+      date: '2026-12-01',
+      payee: 'Büroshop GmbH',
+      invoice: 'BILL-ONE',
+    },
+    {
+      amountCents: 202,
+      date: '2026-12-02',
+      payee: 'Papierladen GmbH',
+      invoice: 'BILL-TWO',
+    },
+  ];
+  const transactions: Transaction[] = [
+    {
+      id: 'weak',
+      amountCents: -303,
+      date: '2026-06-01',
+      payee: 'Andere Firma',
+    },
+    {
+      id: 'strong',
+      amountCents: -303,
+      date: '2026-12-03',
+      payee: 'Privater Erstattungsempfänger',
+      notes: 'BUEROSHOP und Papierladen BILL-ONE BILL-TWO',
+    },
+    {
+      id: 'individual',
+      amountCents: -101,
+      date: '2026-12-01',
+      payee: 'Büroshop GmbH',
+    },
+    { id: 'rounding', amountCents: -304, date: '2026-12-03' },
+    { id: 'income', amountCents: 303, date: '2026-12-03' },
+  ];
+  const result = batchCandidates(bills, transactions);
+  assert.equal(result.totalCents, 303);
+  assert.deepEqual(
+    result.ranked.map(row => row.transactionId),
+    ['strong', 'weak'],
+  );
+  assert(result.ranked[0].reasons.includes('Empfänger (2/2)'));
+  assert(result.ranked[0].reasons.includes('Rechnungsnummer (2/2)'));
+  assert(result.ranked[0].score <= 110);
+  assert.equal(batchCandidates([...bills, {}], transactions).missingCount, 1);
+  assert.deepEqual(batchCandidates([...bills, {}], transactions).ranked, []);
+  assert.deepEqual(
+    batchCandidates([{ amountCents: 0 }], transactions).ranked,
+    [],
+  );
+  assert.deepEqual(batchCandidates([], transactions).ranked, []);
+  const ambiguous = batchCandidates(bills, [
+    transactions[0],
+    { ...transactions[0], id: 'same' },
+  ]);
+  assert.equal(ambiguous.ranked[0].score, ambiguous.ranked[1].score);
+  assert.deepEqual(
+    bills.map(bill => bill.amountCents),
+    [101, 202],
+  );
 });
 void test('multiple invoices must sum exactly to one booking, version conflicts roll back the entire selection', () => {
   const f = fixture();

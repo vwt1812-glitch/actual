@@ -479,29 +479,71 @@ try {
       },
     ]);
   }
-  await page.getByRole('button', { name: 'Kontoumsätze', exact: true }).click();
+  await page.getByRole('button', { name: 'Belegeingang', exact: true }).click();
   await page
     .getByRole('button', { name: 'Aktualisieren', exact: true })
     .click();
-  const combinedRow = page.getByRole('article').filter({ hasText: 'Demo C' });
-  await combinedRow.locator('summary').click();
-  await combinedRow.getByLabel(/Sammelrechnung-1\.pdf/).check();
+  await page.getByLabel('Demo-Rechnung.pdf auswählen').uncheck();
+  await page
+    .getByLabel('Sammelrechnung-1.pdf auswählen', { exact: true })
+    .check();
+  const batch = page.locator('.batch-payment');
+  const batchLink = page.getByRole('button', {
+    name: 'Ausgewählte Belege mit Sammelzahlung verknüpfen',
+    exact: true,
+  });
+  await expect(batch).toContainText('10,00 €');
+  await expect(batchLink).toBeDisabled();
+  await page
+    .getByLabel('Sammelrechnung-2.pdf auswählen', { exact: true })
+    .check();
+  await expect(batch).toContainText('30,00 €');
+  await expect(batchLink).toBeDisabled();
+  const combinedPayment = store
+    .transactions()
+    .find(transaction => transaction.payee === 'Demo C')!;
+  await page
+    .getByLabel('Sammelzahlung auswählen', { exact: true })
+    .selectOption(combinedPayment.id);
+  await expect(batch).toContainText('Differenz: 0,00 €');
+  await page.getByLabel(/^Positivlisten-Kategorie/).selectOption('software');
+  await page
+    .getByRole('button', { name: 'Zuordnung speichern', exact: true })
+    .click();
+  await page.getByText('Zuordnungen gespeichert.', { exact: true }).waitFor();
+  await expect(
+    page.getByLabel('Sammelrechnung-1.pdf auswählen', { exact: true }),
+  ).toBeChecked();
+  await expect(
+    page.getByLabel('Sammelrechnung-2.pdf auswählen', { exact: true }),
+  ).toBeChecked();
+  await expect(batchLink).toBeEnabled();
   assert.equal(
-    await combinedRow
-      .getByRole('button', {
-        name: 'Rechnungen gemeinsam verknüpfen',
-        exact: true,
-      })
-      .isDisabled(),
-    true,
+    store.links().filter(link => link.transactionId === combinedPayment.id)
+      .length,
+    0,
   );
-  await combinedRow.getByLabel(/Sammelrechnung-2\.pdf/).check();
-  await combinedRow
-    .getByRole('button', {
-      name: 'Rechnungen gemeinsam verknüpfen',
+  await batch.screenshot({ path: `${out}/mobile-batch-payment.png` });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await batchLink.click();
+  await page
+    .getByText('Ausgewählte Belege mit Sammelzahlung verknüpft.', {
       exact: true,
     })
-    .click();
+    .waitFor();
+  assert.equal(
+    store.links().filter(link => link.transactionId === combinedPayment.id)
+      .length,
+    2,
+  );
+  await page.getByRole('button', { name: 'Kontoumsätze', exact: true }).click();
+  const combinedRow = page.getByRole('article').filter({ hasText: 'Demo C' });
+  await combinedRow.locator('summary').click();
   await combinedRow
     .locator('summary')
     .filter({ hasText: 'Summe stimmt' })

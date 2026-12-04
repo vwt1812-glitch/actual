@@ -8,6 +8,7 @@ import type { Assignment } from '../src/domain.ts';
 
 import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
+import { BatchPayment } from './BatchPayment.tsx';
 import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
 import { Receipt } from './Receipt.tsx';
@@ -174,7 +175,6 @@ export function App() {
             },
           })),
       });
-      setSelected([]);
       setNotice('Zuordnungen gespeichert.');
     });
   }
@@ -538,6 +538,19 @@ export function App() {
                 <button disabled={busy || !tag} onClick={() => void assign()}>
                   <Trans>Zuordnung speichern</Trans>
                 </button>
+                <BatchPayment
+                  key={selected.join(',')}
+                  state={state}
+                  selected={selected}
+                  busy={busy}
+                  run={run}
+                  onLinked={() => {
+                    setSelected([]);
+                    setNotice(
+                      'Ausgewählte Belege mit Sammelzahlung verknüpft.',
+                    );
+                  }}
+                />
               </section>
             )}
             {!visible.length && (

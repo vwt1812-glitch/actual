@@ -295,6 +295,76 @@ export function candidates(fields: Fields, transactions: Transaction[]) {
     suggestedId: automatic ? ranked[0].transactionId : null,
   };
 }
+export function batchCandidates(
+  invoices: Fields[],
+  transactions: Transaction[],
+) {
+  const missingCount = invoices.filter(
+    fields =>
+      !Number.isSafeInteger(fields.amountCents) ||
+      (fields.amountCents || 0) <= 0,
+  ).length;
+  const totalCents = invoices.reduce(
+    (sum, fields) =>
+      sum +
+      (Number.isSafeInteger(fields.amountCents) && fields.amountCents! > 0
+        ? fields.amountCents!
+        : 0),
+    0,
+  );
+  if (!invoices.length || missingCount || !Number.isSafeInteger(totalCents)) {
+    return {
+      totalCents,
+      missingCount,
+      ranked: [] as {
+        transactionId: string;
+        score: number;
+        reasons: string[];
+      }[],
+    };
+  }
+  const payments = new Map(
+    transactions.map(transaction => [transaction.id, transaction]),
+  );
+  const ranked = candidates({ amountCents: totalCents }, transactions)
+    .ranked.map(match => {
+      // Each invoice contributes equally. Repeated evidence never accumulates an
+      // arbitrarily high score just because more invoices were selected.
+      const evidence = invoices.map(
+        fields =>
+          candidates({ ...fields, amountCents: totalCents }, [
+            payments.get(match.transactionId)!,
+          ]).ranked[0],
+      );
+      const counts = new Map<string, number>();
+      for (const invoice of evidence) {
+        for (const reason of invoice.reasons.filter(
+          reason => reason !== 'Centbetrag',
+        )) {
+          counts.set(reason, (counts.get(reason) || 0) + 1);
+        }
+      }
+      return {
+        transactionId: match.transactionId,
+        score: Math.round(
+          evidence.reduce((sum, invoice) => sum + invoice.score, 0) /
+            invoices.length,
+        ),
+        reasons: [
+          'Centgenaue Belegsumme',
+          ...Array.from(
+            counts,
+            ([reason, count]) => `${reason} (${count}/${invoices.length})`,
+          ),
+        ],
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score || a.transactionId.localeCompare(b.transactionId),
+    );
+  return { totalCents, missingCount, ranked };
+}
 function recipientWords(value: string) {
   const stop = new Set([
     'gmbh',
