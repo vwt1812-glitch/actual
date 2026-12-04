@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 
 import { bankFileService } from '../src/bank-file-service.ts';
 import { portalServer } from '../src/server.ts';
@@ -87,13 +87,64 @@ try {
     mimeType: 'application/pdf',
     buffer: Buffer.from(pdf),
   };
+  assert.equal(
+    await page.getByLabel('Belege auswählen', { exact: true }).isEnabled(),
+    true,
+  );
+  await page
+    .getByLabel('Belege auswählen', { exact: true })
+    .setInputFiles(file);
+  assert.equal(store.documents().length, 0);
+  await page
+    .getByRole('button', { name: 'Belege hochladen', exact: true })
+    .click();
+  assert.equal(
+    await page
+      .getByLabel('Upload-Kategorie der Positivliste', { exact: true })
+      .evaluate((select: HTMLSelectElement) => select.validity.valueMissing),
+    true,
+  );
+  assert.equal(store.documents().length, 0);
   await page
     .getByLabel('Upload-Kategorie der Positivliste', { exact: true })
     .selectOption('software');
   await page
+    .getByRole('button', { name: 'Belege hochladen', exact: true })
+    .click();
+  await page.getByText('1 Belege gespeichert', { exact: false }).waitFor();
+  await page
+    .getByLabel('Belege auswählen', { exact: true })
+    .setInputFiles([file, { ...file, name: 'Demo-Kopie.pdf' }]);
+  await page
+    .getByRole('button', { name: 'Belege hochladen', exact: true })
+    .click();
+  await page
+    .getByText('0 Belege gespeichert · 2 Duplikate erkannt', { exact: true })
+    .waitFor();
+  assert.equal(store.documents().length, 1);
+  await page.getByLabel('Belege auswählen', { exact: true }).setInputFiles({
+    name: 'Ungueltig.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('not a PDF'),
+  });
+  await page
+    .getByRole('button', { name: 'Belege hochladen', exact: true })
+    .click();
+  await page.getByRole('alert').filter({ hasText: 'Ungueltig.pdf' }).waitFor();
+  await page
+    .getByText('1 Dateien ausgewählt: Ungueltig.pdf', { exact: true })
+    .waitFor();
+  assert.equal(store.documents().length, 1);
+  await page
     .getByLabel('Belege auswählen', { exact: true })
     .setInputFiles(file);
-  await page.getByText('1 Belege gespeichert', { exact: false }).waitFor();
+  await page
+    .getByRole('button', { name: 'Belege hochladen', exact: true })
+    .click();
+  await page
+    .getByText('0 Belege gespeichert · 1 Duplikate erkannt', { exact: true })
+    .waitFor();
+  assert.equal(await page.getByRole('alert').count(), 0);
   await processOne(
     store,
     async () =>
@@ -230,6 +281,7 @@ try {
   const uploadInput = page.getByLabel('Umsatzexport auswählen', {
     exact: true,
   });
+  await expect(uploadInput).toBeEnabled();
   await uploadInput.setInputFiles({
     name: 'sparkasse-erster-export.csv',
     mimeType: 'text/csv',
@@ -244,6 +296,7 @@ try {
   await page
     .getByText('2 neu · 0 bereits vorhanden.', { exact: false })
     .waitFor();
+  await expect(uploadInput).toBeEnabled();
   await uploadInput.setInputFiles({
     name: 'sparkasse-ueberlappung.csv',
     mimeType: 'text/csv',
@@ -274,6 +327,7 @@ try {
     .getByText('1 neu · 2 bereits vorhanden.', { exact: false })
     .waitFor();
   assert.equal(store.transactions().length, 4);
+  await expect(uploadInput).toBeEnabled();
   await uploadInput.setInputFiles({
     name: 'sparkasse-umsatz.pdf',
     mimeType: 'application/pdf',
@@ -297,6 +351,7 @@ try {
     .waitFor();
   assert.equal(store.transactions().length, 5);
   fundingDate = new Date('2026-12-29T12:00:00Z');
+  await expect(uploadInput).toBeEnabled();
   await uploadInput.setInputFiles({
     name: 'sparkasse-zuschuss-gebuehren.csv',
     mimeType: 'text/csv',
@@ -509,6 +564,46 @@ try {
   assert.equal(
     await page.getByLabel('Demo-Rechnung.pdf auswählen').isDisabled(),
     true,
+  );
+  assert.equal(
+    await page.getByLabel('Belege auswählen', { exact: true }).isEnabled(),
+    true,
+  );
+  await page
+    .getByLabel('Upload-Kategorie der Positivliste', { exact: true })
+    .selectOption('software');
+  await page
+    .getByLabel('Upload-Kostenträger', { exact: true })
+    .selectOption('general');
+  await page.getByLabel('Belege auswählen', { exact: true }).setInputFiles({
+    ...file,
+    name: 'Demo-AG.pdf',
+    buffer: Buffer.concat([file.buffer, Buffer.from('\n')]),
+  });
+  await page
+    .getByRole('button', { name: 'Belege hochladen', exact: true })
+    .click();
+  await page.getByText('1 Belege gespeichert', { exact: false }).waitFor();
+  assert.equal(
+    store.documents().find(doc => doc.name === 'Demo-AG.pdf')?.assignment?.fund,
+    'agGeneral',
+  );
+  await page
+    .getByLabel('Upload-Kostenträger', { exact: true })
+    .selectOption('group');
+  await page.getByLabel('Belege auswählen', { exact: true }).setInputFiles({
+    ...file,
+    name: 'Demo-Gruppe.pdf',
+    buffer: Buffer.concat([file.buffer, Buffer.from('\n\n')]),
+  });
+  await page
+    .getByRole('button', { name: 'Belege hochladen', exact: true })
+    .click();
+  await page.getByLabel('Demo-Gruppe.pdf auswählen').waitFor();
+  assert.equal(
+    store.documents().find(doc => doc.name === 'Demo-Gruppe.pdf')?.assignment
+      ?.fund,
+    config.funds[1].key,
   );
   await page.setViewportSize({ width: 320, height: 740 });
   assert.equal(

@@ -30,6 +30,8 @@ export function App() {
     [tag, setTag] = useState(''),
     [kind, setKind] = useState<Assignment['kind']>('group');
   const [budgetYear, setBudgetYear] = useState(() => new Date().getFullYear());
+  const [uploadFiles, setUploadFiles] = useState<File[]>([]);
+  const [fileInputKey, setFileInputKey] = useState(0);
   async function refresh() {
     const next = await api<State>('state');
     setState(next);
@@ -63,6 +65,7 @@ export function App() {
         setTag('');
         setKind('group');
         setAll(false);
+        setUploadFiles([]);
       }
       setError(e instanceof Error ? e.message : 'Fehler');
     } finally {
@@ -76,13 +79,15 @@ export function App() {
       api('login', { name: form.get('name'), password: form.get('password') }),
     );
   }
-  async function upload(files: FileList | null) {
-    if (!files) return;
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!uploadFiles.length || !tag || busy) return;
     await run(async () => {
       let duplicates = 0,
         uploaded = 0;
       const failures: string[] = [];
-      for (const file of Array.from(files)) {
+      const failedFiles: File[] = [];
+      for (const file of uploadFiles) {
         try {
           const response = await fetch('/api/upload', {
             method: 'POST',
@@ -91,7 +96,7 @@ export function App() {
               'x-receipt-name': encodeURIComponent(file.name),
               'x-receipt-assignment': JSON.stringify({
                 responsible: state?.user.id,
-                fund,
+                fund: kind === 'general' ? state?.config.funds[4].key : fund,
                 costTag: tag,
                 kind,
                 budgetYear,
@@ -105,14 +110,18 @@ export function App() {
           if (result.duplicate) duplicates++;
           else uploaded++;
         } catch (e) {
+          failedFiles.push(file);
           failures.push(
             `${file.name}: ${e instanceof Error ? e.message : 'Upload fehlgeschlagen'}`,
           );
         }
       }
       setNotice(
-        `${uploaded} Belege gespeichert · ${duplicates} Duplikate erkannt${failures.length ? ` · ${failures.join('; ')}` : ''}`,
+        `${uploaded} Belege gespeichert · ${duplicates} Duplikate erkannt`,
       );
+      setError(failures.join('; '));
+      setUploadFiles(failedFiles);
+      if (!failedFiles.length) setFileInputKey(key => key + 1);
     });
   }
   if (!state) {
@@ -194,6 +203,7 @@ export function App() {
                 setTag('');
                 setKind('group');
                 setAll(false);
+                setUploadFiles([]);
               }, false)
             }
           >
@@ -289,114 +299,155 @@ export function App() {
               <h2>
                 <Trans>Rechnungen sammeln</Trans>
               </h2>
-              <div className="formgrid">
-                <label>
-                  <Trans>Upload-Kategorie der Positivliste</Trans>
-                  <select
-                    aria-label={t('Upload-Kategorie der Positivliste')}
-                    value={tag}
-                    onChange={event => setTag(event.target.value)}
-                  >
-                    <option value="">
-                      <Trans>Bitte wählen</Trans>
-                    </option>
-                    {state.config.costTags.map(category => (
-                      <option key={category.tag} value={category.tag}>
-                        {category.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <Trans>Upload-Kostenträger</Trans>
-                  <select
-                    aria-label={t('Upload-Kostenträger')}
-                    value={kind}
-                    onChange={event =>
-                      setKind(event.target.value as Assignment['kind'])
-                    }
-                  >
-                    <option value="group">
-                      <Trans>Eigene Gruppierung</Trans>
-                    </option>
-                    <option value="personal">
-                      <Trans>Private Auslage für die eigene Gruppierung</Trans>
-                    </option>
-                    <option
-                      value="general"
-                      disabled={state.budgets.accounts[4].availableCents <= 0}
-                    >
-                      <Trans>AG Allgemein</Trans>
-                    </option>
-                    <option value="shared">
-                      <Trans>
-                        Gemeinsam: 2/5 Politbande, je 1/5 übrige Gruppierungen
-                      </Trans>
-                    </option>
-                  </select>
-                </label>
-                <label>
-                  <Trans>Upload-Budgetjahr</Trans>
+              <p id="receipt-upload-help">
+                <Trans>
+                  Dateien auswählen, Kostenart und Budget festlegen, dann
+                  „Belege hochladen" drücken. Die Auswahl allein lädt noch
+                  nichts hoch.
+                </Trans>
+              </p>
+              <form onSubmit={upload}>
+                <label className="file">
+                  <Trans>Belege auswählen</Trans>
                   <input
-                    aria-label={t('Upload-Budgetjahr')}
-                    type="number"
-                    min="2020"
-                    max="2099"
-                    value={budgetYear}
+                    key={fileInputKey}
+                    aria-label={t('Belege auswählen')}
+                    aria-describedby="receipt-upload-help"
+                    type="file"
+                    disabled={busy}
+                    multiple
+                    accept="application/pdf,image/jpeg,image/png"
                     onChange={event =>
-                      setBudgetYear(Number(event.target.value))
+                      setUploadFiles(Array.from(event.target.files || []))
                     }
                   />
                 </label>
-                {state.user.role === 'admin' && (
+                {uploadFiles.length > 0 && (
+                  <p role="status">
+                    {uploadFiles.length} <Trans>Dateien ausgewählt:</Trans>{' '}
+                    {uploadFiles.map(file => file.name).join(', ')}
+                  </p>
+                )}
+                <div className="formgrid">
                   <label>
-                    <Trans>Gruppierung für den Upload</Trans>
+                    <Trans>Upload-Kategorie der Positivliste</Trans>
                     <select
-                      aria-label={t('Gruppierung für den Upload')}
-                      value={fund}
-                      onChange={event => setFund(event.target.value)}
+                      aria-label={t('Upload-Kategorie der Positivliste')}
+                      required
+                      disabled={busy}
+                      value={tag}
+                      onChange={event => setTag(event.target.value)}
                     >
-                      {state.config.funds.map(account => (
-                        <option key={account.key} value={account.key}>
-                          {account.name}
+                      <option value="">
+                        <Trans>Bitte wählen</Trans>
+                      </option>
+                      {state.config.costTags.map(category => (
+                        <option key={category.tag} value={category.tag}>
+                          {category.label}
                         </option>
                       ))}
                     </select>
                   </label>
+                  <label>
+                    <Trans>Upload-Kostenträger</Trans>
+                    <select
+                      aria-label={t('Upload-Kostenträger')}
+                      disabled={busy}
+                      value={kind}
+                      onChange={event =>
+                        setKind(event.target.value as Assignment['kind'])
+                      }
+                    >
+                      <option value="group">
+                        <Trans>Eigene Gruppierung</Trans>
+                      </option>
+                      <option value="personal">
+                        <Trans>
+                          Private Auslage für die eigene Gruppierung
+                        </Trans>
+                      </option>
+                      <option
+                        value="general"
+                        disabled={state.budgets.accounts[4].availableCents <= 0}
+                      >
+                        <Trans>AG Allgemein</Trans>
+                      </option>
+                      <option value="shared">
+                        <Trans>
+                          Gemeinsam: 2/5 Politbande, je 1/5 übrige Gruppierungen
+                        </Trans>
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    <Trans>Upload-Budgetjahr</Trans>
+                    <input
+                      aria-label={t('Upload-Budgetjahr')}
+                      required
+                      disabled={busy}
+                      type="number"
+                      min="2020"
+                      max="2099"
+                      value={budgetYear}
+                      onChange={event =>
+                        setBudgetYear(Number(event.target.value))
+                      }
+                    />
+                  </label>
+                  {state.user.role === 'admin' && (
+                    <label>
+                      <Trans>Gruppierung für den Upload</Trans>
+                      <select
+                        aria-label={t('Gruppierung für den Upload')}
+                        disabled={busy}
+                        value={fund}
+                        onChange={event => setFund(event.target.value)}
+                      >
+                        {state.config.funds.map(account => (
+                          <option key={account.key} value={account.key}>
+                            {account.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+                {state.budgets.accounts[4].availableCents <= 0 && (
+                  <p>
+                    <Trans>
+                      AG Allgemein ist ohne verfügbares Guthaben gesperrt. Bitte
+                      Gruppierung oder gemeinsame Aufteilung wählen.
+                    </Trans>
+                  </p>
                 )}
-              </div>
-              {state.budgets.accounts[4].availableCents <= 0 && (
                 <p>
                   <Trans>
-                    AG Allgemein ist ohne verfügbares Guthaben gesperrt. Bitte
-                    Gruppierung oder gemeinsame Aufteilung wählen.
+                    PDF, JPEG oder PNG · bis 10 MB je Datei · lokale
+                    Texterkennung
                   </Trans>
                 </p>
-              )}
-              <p>
-                <Trans>
-                  PDF, JPEG oder PNG · bis 10 MB je Datei · lokale Texterkennung
-                </Trans>
-              </p>
-              <label className="file">
-                <Trans>Belege auswählen</Trans>
-                <input
-                  aria-label={t('Belege auswählen')}
-                  type="file"
+                {!tag && (
+                  <p>
+                    <Trans>
+                      Bitte vor dem Hochladen eine Positivlisten-Kategorie
+                      wählen.
+                    </Trans>
+                  </p>
+                )}
+                <button
+                  type="submit"
                   disabled={
-                    !tag ||
                     busy ||
+                    !uploadFiles.length ||
                     (kind === 'general' &&
                       state.budgets.accounts[4].availableCents <= 0)
                   }
-                  multiple
-                  accept="application/pdf,image/jpeg,image/png"
-                  onChange={e => {
-                    void upload(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
+                >
+                  {busy
+                    ? t('Belege werden hochgeladen …')
+                    : t('Belege hochladen')}
+                </button>
+              </form>
             </section>
             <div className="toolbar">
               <h2>

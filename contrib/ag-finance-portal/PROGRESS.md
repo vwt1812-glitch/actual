@@ -113,3 +113,9 @@ Jede Rechnung hat unmittelbar sichtbare Felder für Kostenart, Budget und Jahr. 
 Die Texterkennung unterstützt Rechnungsbeträge unter einer Tabellenspalte „Rg.-Betrag“ und Firmenangaben im Briefkopf. Beim Empfängerabgleich werden auch Zahlungszweck und unterschiedliche Umlautschreibweisen berücksichtigt. Vorschläge benötigen weiterhin Bestätigung.
 
 Prüfungen: 60 Tests erfolgreich; Portal-Build und Actual-Typprüfung erfolgreich. Browserablauf prüft die eigene Kontenseite, Anfangssaldo und direkte Umzuordnung sowie bestehende Upload-, Matching- und Importabläufe bei mobilen und großen Ansichten. Native Texterkennung für Text-PDF, JPEG, Scan-PDF und Sparkassen-PDF erfolgreich. Die lokale Testinstanz wurde vor dem Update gesichert. Originaldateien, Eigentümer, Zuordnungen, Bankumsätze und Zuschussverknüpfungen bleiben erhalten. Keine Produktivbereitstellung.
+
+## Ergänzung vom 4. Dezember 2026: verständlicher Belegupload
+
+Die bisher vor der Kategorienwahl gesperrte Dateiauswahl ist jetzt sofort bedienbar. Dateien werden zunächst ausgewählt und anschließend mit „Belege hochladen“ ausdrücklich übertragen. Die erforderliche Kategorie wird vor dem Absenden geprüft. Das Formular zeigt die ausgewählten Dateinamen, Uploadstatus, gespeicherte Dateien und Duplikate. Fehler erscheinen als Warnung; fehlgeschlagene Dateien bleiben für einen erneuten Versuch ausgewählt. Die alte zweispaltige Anordnung wurde entfernt, damit Dateiauswahl und Zuordnung auch auf kleinen Bildschirmen klar angeordnet sind. Bei AG Allgemein verwendet der Upload den allgemeinen Kostenträger unabhängig von der persönlichen Gruppierung.
+
+Browserprüfung: Auswahl vor Kategorie, Pflichtfeldprüfung ohne Speicherung, Upload, mehrfacher Duplikatupload, ungültige PDF mit erneuter Auswahl, eigene Gruppierung und AG Allgemein mit Mitgliedskonto. Portal-Build und Actual-Typprüfung erfolgreich. Die lokale Testinstanz wird mit unveränderten Daten aktualisiert; Produktion bleibt unberührt.
