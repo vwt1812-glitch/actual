@@ -251,6 +251,15 @@ section {
   display: block;
   margin-block: 12px;
 }
+.receipt-assignment {
+  border: 0;
+  background: transparent;
+  padding: 16px 0;
+  margin: 0;
+}
+.bank-balance strong {
+  font-size: 2rem;
+}
 .upload .formgrid {
   grid-column: 1 / -1;
 }
@@ -297,11 +306,30 @@ details button {
   border-bottom: 1px solid var(--line);
 }
 @media (max-width: 680px) {
-  .virtual-accounts { gap: 0; }
-  .virtual-accounts article { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; border-width: 0 0 1px; padding: 12px 0; }
-  .virtual-accounts h3 { margin: 0; align-self: center; }
-  .virtual-accounts article > dl { margin: 0; text-align: right; }
-  .virtual-accounts details { grid-column: 1 / -1; margin-top: 4px; padding-top: 4px; border-top: 0; }
+  .virtual-accounts {
+    gap: 0;
+  }
+  .virtual-accounts article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 16px;
+    border-width: 0 0 1px;
+    padding: 12px 0;
+  }
+  .virtual-accounts h3 {
+    margin: 0;
+    align-self: center;
+  }
+  .virtual-accounts article > dl {
+    margin: 0;
+    text-align: right;
+  }
+  .virtual-accounts details {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 0;
+  }
 }
 .bank-preview {
   max-height: 34rem;

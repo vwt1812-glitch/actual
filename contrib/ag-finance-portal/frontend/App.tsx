@@ -7,6 +7,7 @@ import { Trans } from 'react-i18next';
 import type { Assignment } from '../src/domain.ts';
 
 import { Admin } from './Admin.tsx';
+import { BankAccount } from './BankAccount.tsx';
 import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
 import { Receipt } from './Receipt.tsx';
@@ -204,6 +205,7 @@ export function App() {
         {[
           ['inbox', 'Belegeingang'],
           ['transactions', 'Kontoumsätze'],
+          ['accounts', 'Konten'],
           ['reports', 'Jahresprüfung'],
           ...(state.user.role === 'admin' ? [['admin', 'Verwaltung']] : []),
         ].map(([key, label]) => (
@@ -217,7 +219,6 @@ export function App() {
         ))}
       </nav>
       <main>
-        <VirtualAccounts state={state} />
         {state.config.testMode && (
           <p className="notice" role="status">
             <Trans>
@@ -233,9 +234,11 @@ export function App() {
                 ? t('Belegeingang')
                 : page === 'transactions'
                   ? t('Kontoumsätze')
-                  : page === 'reports'
-                    ? t('Jahresprüfung')
-                    : t('Verwaltung')}
+                  : page === 'accounts'
+                    ? t('Konten')
+                    : page === 'reports'
+                      ? t('Jahresprüfung')
+                      : t('Verwaltung')}
             </h1>
             <p>
               {page === 'inbox'
@@ -268,6 +271,17 @@ export function App() {
           <p className="notice" role="status">
             {notice}
           </p>
+        )}
+        {page === 'accounts' && (
+          <>
+            <BankAccount state={state} busy={busy} run={run} />
+            <VirtualAccounts state={state} />
+            <Financing
+              state={state}
+              busy={busy}
+              run={state.user.role === 'admin' ? run : undefined}
+            />
+          </>
         )}
         {page === 'inbox' && (
           <>

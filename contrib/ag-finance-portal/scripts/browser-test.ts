@@ -100,6 +100,62 @@ try {
       'Rechnungsnummer: SIM-2026-12\nZahlbetrag: 84,90 EUR\nRechnungsdatum: 1 Dezember 2026\nVerkauft von: Bürobedarf Beispiel',
   );
   await page.getByText('Bereit zur Prüfung', { exact: false }).waitFor();
+  assert.equal(
+    await page
+      .getByRole('heading', { name: 'Gesamtkonto der AG', exact: true })
+      .count(),
+    0,
+  );
+  await page
+    .getByLabel('Kostenart dieser Rechnung', { exact: true })
+    .selectOption('software');
+  await page
+    .getByLabel('Budget dieser Rechnung', { exact: true })
+    .selectOption('shared');
+  await page
+    .getByRole('button', {
+      name: 'Kategorie und Budget speichern',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByText('Gemeinsame Aufteilung 2:1:1:1', { exact: false })
+    .waitFor();
+  await page
+    .getByLabel('Budget dieser Rechnung', { exact: true })
+    .selectOption('group');
+  await page
+    .getByRole('button', {
+      name: 'Kategorie und Budget speichern',
+      exact: true,
+    })
+    .click();
+  await page
+    .getByText(
+      'Bis zur Verknüpfung wird der Betrag als offener Beleg reserviert.',
+      { exact: false },
+    )
+    .waitFor();
+  await page.getByRole('button', { name: 'Konten', exact: true }).click();
+  await page
+    .getByRole('heading', { name: 'Gesamtkonto der AG', exact: true })
+    .waitFor();
+  await page
+    .getByText('Anfangssaldo prüfen oder korrigieren', { exact: true })
+    .click();
+  await page.getByLabel('Anfangssaldo in Euro', { exact: true }).fill('0,00');
+  await page
+    .getByRole('button', {
+      name: 'Bestätigten Anfangssaldo speichern',
+      exact: true,
+    })
+    .click();
+  await page
+    .locator('.bank-balance')
+    .getByText('-84,90 €', { exact: true })
+    .waitFor();
+  await page.screenshot({ path: `${out}/mobile-accounts.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Belegeingang', exact: true }).click();
   await page.getByLabel('Demo-Rechnung.pdf auswählen').check();
   await page.getByLabel(/^Positivlisten-Kategorie/).selectOption('software');
   await page
@@ -126,7 +182,7 @@ try {
   await page
     .getByText('Rechnungsdaten und Kontozuordnung', { exact: true })
     .click();
-  await page.getByText('Verknüpft:', { exact: false }).waitFor();
+  await page.getByText(/^Verknüpft:/).waitFor();
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,

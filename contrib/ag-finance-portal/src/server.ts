@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { allocationPlan } from './allocations.ts';
 import { bankFileService } from './bank-file-service.ts';
 import type { Resolution } from './bank-file-service.ts';
+import { bankAmount } from './bank-files.ts';
 import { loadConfig } from './config.ts';
 import { grantCalendarMonth } from './domain.ts';
 import type { Assignment, Config, Fields } from './domain.ts';
@@ -306,6 +307,22 @@ export function portalServer(
       }
       if (path === '/api/audit' && req.method === 'GET') {
         json(res, store.auditLog());
+        return;
+      }
+      if (path === '/api/bank-opening-balance' && req.method === 'POST') {
+        const input = JSON.parse((await body(req)).toString());
+        if (typeof input.amount !== 'string') {
+          throw new Error('Betrag: Bestätigten Anfangssaldo angeben');
+        }
+        json(
+          res,
+          store.setOpeningBalance(
+            actor,
+            bankAmount(input.amount),
+            input.version,
+            input.signature,
+          ),
+        );
         return;
       }
       if (path === '/api/repayments' && req.method === 'POST') {

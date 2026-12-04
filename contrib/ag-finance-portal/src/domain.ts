@@ -248,7 +248,7 @@ export function candidates(fields: Fields, transactions: Transaction[]) {
         !!fields.payee &&
         (normalize(fields.payee) === normalize(t.payee) ||
           recipientWords(fields.payee).some(word =>
-            recipientWords(t.payee || '').includes(word),
+            recipientWords(`${t.payee || ''} ${t.notes || ''}`).includes(word),
           ));
       if (samePayee) {
         score += 20;
@@ -311,6 +311,9 @@ function recipientWords(value: string) {
   ]);
   return (value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
     .map(normalize)
+    .map(word =>
+      word.replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u'),
+    )
     .filter(word => word.length >= 4 && !stop.has(word));
 }
 export function validateFields(input: Fields): Fields {

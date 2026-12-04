@@ -6,6 +6,7 @@ import type { Fields } from '../src/domain.ts';
 import type { Document } from '../src/store.ts';
 
 import { t } from './i18n.ts';
+import { ReceiptAssignment } from './ReceiptAssignment.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
 import { SplitLink } from './SplitLink.tsx';
@@ -77,6 +78,13 @@ export function Receipt({
         {d.published && ' · An Actual übertragen'}
       </p>
       {d.error && <p role="status">{d.error}</p>}
+      <ReceiptAssignment
+        document={d}
+        state={state}
+        editable={editable}
+        busy={busy}
+        run={run}
+      />
       <details>
         <summary>
           <Trans>Rechnungsdaten und Kontozuordnung</Trans>

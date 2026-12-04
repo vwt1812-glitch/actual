@@ -170,3 +170,9 @@ Wiederherstellung: Dienst stoppen, vorhandenes Volume sichern, geprüften Snapsh
 ## Prüfprotokoll
 
 Siehe `PROGRESS.md` für Branch-Basis, ausgeführte Prüfungen und noch offene Freigabepunkte. `npm test` arbeitet ausschließlich mit temporären Datenbanken, simulierten Umsätzen und Belegen. Der Test für bestehende Berichte lädt deren unveränderte Berechnungsfunktionen mit einer fiktiven Konfiguration.
+
+## Kontenübersicht und Rechnungszuordnung
+
+Unter „Konten“ stehen das tatsächliche Gesamtkonto und die fünf virtuellen Jahresbudgets. Ein Admin bestätigt dort einmalig den Kontostand vor dem frühesten importierten Umsatz. Bei einem vollständig seit Kontoeröffnung importierten Konto ist dies der Eröffnungssaldo. Ohne diese Bestätigung wird kein vollständiger Bankkontostand behauptet. Der angezeigte Buchungsstand entspricht dem letzten importierten gebuchten Umsatz und ist kein Liveabruf der Bank. Vorgemerkte Umsätze bleiben ausgeschlossen.
+
+Bei jeder Rechnung Kostenart und Budget auswählen und „Kategorie und Budget speichern“ drücken. Die eigene Gruppierung richtet sich nach dem Konto der hochladenden Person. Bis zur Verknüpfung mit einer Zahlung wird der Rechnungsbetrag reserviert; nach der Verknüpfung als bezahlt ausgewiesen. Die verfügbare Summe berücksichtigt beides. Gemeinsame Ausgaben werden 2:1:1:1 verteilt; AG Allgemein bleibt auf das verfügbare Budget begrenzt. Daten und Zuordnung vor Bestätigung des vorgeschlagenen Bankumsatzes prüfen.

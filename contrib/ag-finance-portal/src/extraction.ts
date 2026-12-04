@@ -10,15 +10,33 @@ export function invoiceFields(text: string): Fields {
   };
   const amountPattern = /\b(?:\d{1,3}(?:[.,]\d{3})+|\d+)[,.]\d{2}\b/g;
   const totals: number[] = [];
-  for (const line of text.split(/\r?\n/)) {
+  const tableLines = text.split(/\r?\n/);
+  for (const [index, line] of tableLines.entries()) {
     if (
-      /zahlbetrag|rechnungsbetrag|gesamtbetrag|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|(?:^|\s)gesamt\s*[:\s]/i.test(
+      /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|(?:^|\s)gesamt\s*[:\s]/i.test(
         line,
       ) &&
       !/ust\.?\s*gesamt|vat\s*total/i.test(line)
     ) {
       const amounts = [...line.matchAll(amountPattern)];
       if (amounts.length) totals.push(money(amounts.at(-1)![0]));
+      const heading =
+        /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|endbetrag|bruttobetrag|grand\s+total|amount\s+due|total\s+due/i.exec(
+          line,
+        );
+      if (!amounts.length && heading) {
+        // Layout-preserving PDF text can put the invoice total below a column
+        // heading. Ignore net/tax columns to its left and page numbers to its right.
+        for (const following of tableLines.slice(index + 1, index + 4)) {
+          const candidates = [...following.matchAll(amountPattern)].filter(
+            match => (match.index || 0) >= Math.max(0, heading.index - 12),
+          );
+          if (candidates.length) {
+            totals.push(money(candidates[0][0]));
+            break;
+          }
+        }
+      }
     }
   }
   if (!totals.length) {
@@ -90,6 +108,22 @@ export function invoiceFields(text: string): Fields {
     if (payee) {
       payee = payee.split(/\s{2,}/)[0].slice(0, 250);
       break;
+    }
+  }
+  if (!payee) {
+    // Supplier letterheads often have no explicit "Seller" label. Restrict this
+    // fallback to the header, never the recipient address or the bank footer.
+    for (const line of lines.slice(0, 8)) {
+      const column = line
+        .split(/\s{2,}/)
+        .find(part => /\b(?:GmbH|OHG|Ltd\.?)\b/i.test(part));
+      const company = column?.match(
+        /^(.+?\b(?:GmbH(?:\s*&\s*Co\.?\s*KG)?|OHG|Ltd\.?))/i,
+      )?.[1];
+      if (company) {
+        payee = company.trim().slice(0, 250);
+        break;
+      }
     }
   }
   const invoice = text.match(

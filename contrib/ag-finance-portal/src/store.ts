@@ -697,6 +697,7 @@ export function createStore(
         costTags: config.costTags,
       },
       bank: status('bank'),
+      bankAccount: bankAccount(),
       budgets: accounts(
         Number(grantCalendarMonth(options.now?.() || new Date()).slice(0, 4)),
       ),
@@ -999,6 +1000,73 @@ export function createStore(
       )
       .all() as Repayment[];
   }
+  function bankAccount() {
+    const txs = transactions();
+    const opening = status('bank-opening-balance') as {
+      amountCents: number;
+      version: number;
+      confirmedAt: string;
+    } | null;
+    const importedNetCents = txs.reduce(
+      (sum, transaction) => sum + transaction.amountCents,
+      0,
+    );
+    return {
+      openingCents: opening?.amountCents ?? null,
+      openingConfirmed: !!opening,
+      version: opening?.version || 0,
+      confirmedAt: opening?.confirmedAt || null,
+      balanceCents: opening ? opening.amountCents + importedNetCents : null,
+      importedNetCents,
+      lastBookingDate:
+        txs
+          .map(transaction => transaction.date)
+          .sort()
+          .at(-1) || null,
+      transactionCount: txs.length,
+      signature: digest(
+        JSON.stringify(
+          txs
+            .map(transaction => ({
+              id: transaction.id,
+              date: transaction.date,
+              amountCents: transaction.amountCents,
+            }))
+            .sort((a, b) => a.id.localeCompare(b.id)),
+        ),
+      ),
+      source: opening
+        ? 'Bestätigter Anfangssaldo und gebuchte Bankumsätze'
+        : 'Anfangssaldo noch nicht bestätigt',
+    };
+  }
+  function setOpeningBalance(
+    actor: User,
+    amountCents: number,
+    version: number,
+    signature: string,
+  ) {
+    if (actor.role !== 'admin') throw new Error('Adminrechte erforderlich');
+    return atomic(() => {
+      const current = bankAccount();
+      if (current.version !== version || current.signature !== signature) {
+        throw new Error(
+          'Konflikt: Bankumsätze oder Anfangssaldo wurden geändert. Bitte neu laden',
+        );
+      }
+      const next = {
+        amountCents: cents(amountCents),
+        version: version + 1,
+        confirmedAt: new Date().toISOString(),
+      };
+      status('bank-opening-balance', next);
+      audit(actor.id, 'bank.opening-balance', 'account', {
+        previousCents: current.openingCents,
+        ...next,
+      });
+      return bankAccount();
+    });
+  }
   function accounts(year: number) {
     const finance = financing();
     return virtualLedger(
@@ -1191,6 +1259,8 @@ export function createStore(
     report,
     fundingCheck,
     accounts,
+    bankAccount,
+    setOpeningBalance,
     repayments,
     recordRepayment,
     retryExtraction,

@@ -107,16 +107,6 @@ export function VirtualAccounts({ state }: { state: State }) {
           <Trans>Jahreskonto wird geladen.</Trans>
         </p>
       )}
-      {ledger && (
-        <p>
-          <Trans>Saldo der importierten Bankumsätze:</Trans>{' '}
-          {euro(ledger.importedBankNetCents)}.{' '}
-          <Trans>
-            Ein historischer Anfangsbestand ist darin nicht enthalten; dies ist
-            noch kein mit der Bank abgeglichener Kontostand.
-          </Trans>
-        </p>
-      )}
     </section>
   );
 }

@@ -17,6 +17,21 @@ export function annualReport(store: Store, config: Config, year: number) {
   const accounts = store.accounts(year);
   const allLinks = store.links();
   const allTransactions = store.transactions();
+  const bank = store.bankAccount();
+  const bankOpeningCents =
+    bank.openingCents === null
+      ? null
+      : bank.openingCents +
+        allTransactions
+          .filter(transaction => transaction.date < `${year}-01-01`)
+          .reduce((sum, transaction) => sum + transaction.amountCents, 0);
+  const bankClosingCents =
+    bank.openingCents === null
+      ? null
+      : bank.openingCents +
+        allTransactions
+          .filter(transaction => transaction.date <= `${year}-12-31`)
+          .reduce((sum, transaction) => sum + transaction.amountCents, 0);
   const users = store.users();
   const yearTransactions = new Set(
     allTransactions
@@ -68,6 +83,17 @@ export function annualReport(store: Store, config: Config, year: number) {
     ],
     costCategories: config.costTags,
     accounts,
+    bankAccount: {
+      openingCents: bankOpeningCents,
+      closingCents: bankClosingCents,
+      lastBookingDate:
+        allTransactions
+          .filter(transaction => transaction.date <= `${year}-12-31`)
+          .map(transaction => transaction.date)
+          .sort()
+          .at(-1) || null,
+      source: bank.source,
+    },
     fundingCheck: store.fundingCheck(year),
     grants: store
       .financing()
@@ -109,7 +135,7 @@ export function annualReport(store: Store, config: Config, year: number) {
 export function reportHTML(report: ReturnType<typeof annualReport>) {
   const row = (cells: unknown[]) =>
     `<tr>${cells.map(cell => `<td>${html(cell)}</td>`).join('')}</tr>`;
-  return `<!doctype html><html lang="de"><meta charset="utf-8"><title>AG Jahresbericht ${report.year}</title><style>body{font:15px/1.5 system-ui;max-width:1100px;margin:40px auto;padding:16px;color:#17212b}table{border-collapse:collapse;width:100%;margin:24px 0}td,th{border:1px solid #87939e;padding:8px;text-align:left;overflow-wrap:anywhere}h2{margin-top:40px}@media print{body{margin:0}tr{break-inside:avoid}h2{break-after:avoid}}a{color:inherit}</style><h1>Bunte AG · Jahresbericht ${report.year}</h1><p>${html(report.status)} · ${html(report.generatedAt)}</p>${report.notes.map(note => `<p>${html(note)}</p>`).join('')}<h2>Virtuelle Konten und Jahresabschluss</h2><table><tr><th>Budget</th><th>Anfang</th><th>Zuschüsse</th><th>Bezahlt</th><th>Offene Belege</th><th>Endkontostand</th><th>Rückzahlungsvorschlag</th></tr>${report.accounts.accounts.map(account => row([account.name, euros(0), euros(account.creditedCents), euros(account.spentCents), euros(account.reservedCents), euros(account.balanceCents), euros(account.repaymentOutstandingCents)])).join('')}</table><h2>Zuschusszeiträume</h2><table><tr><th>Förderzeitraum</th><th>Erwartet</th><th>Bestätigt</th><th>Noch nicht zugeordnet</th></tr>${report.grants.map(period => row([`${period.from} – ${period.through}`, euros(period.expectedCents), euros(period.receivedCents), euros(period.remainingCents)])).join('')}</table><h2>Tatsächliche Bankumsätze und Belegabgleich</h2><table><tr><th>Datum</th><th>Empfänger / Zahler</th><th>Betrag</th><th>Verwendungszweck</th><th>Prüfung</th></tr>${report.transactions.map(record => row([record.transaction.date, record.transaction.payee, euros(record.transaction.amountCents), record.transaction.notes, record.missingReceipt ? 'Belegsumme unvollständig' : record.missingAssignment ? 'Zuordnung fehlt' : 'Prüfstand vollständig'])).join('')}</table><h2>Rechnungen, Verantwortliche und Kostenarten</h2><table><tr><th>Original</th><th>Datum / Nummer</th><th>Rechnungsbetrag</th><th>Hochladende Person</th><th>Verantwortlich</th><th>Kostenträger</th><th>Positivlisten-Kategorie</th><th>Verknüpfungen / Prüfstatus</th></tr>${report.documents.map(doc => `<tr><td><a href="${html(doc.original)}">${html(doc.name)}</a></td><td>${html(doc.fields.date)} · ${html(doc.fields.invoice)}</td><td>${html(euros(doc.fields.amountCents || 0))}</td><td>${html(doc.uploaderName)}</td><td>${html(doc.responsibleName)}</td><td>${html(doc.effectiveFunds)}</td><td>${html(report.costCategories.find(tag => tag.tag === doc.assignment?.costTag)?.label || 'Fehlt')}</td><td>${html(doc.links.map(link => `${link.transactionId}: ${euros(link.amount)}`).join('; '))} · ${html(doc.error || doc.state)}</td></tr>`).join('')}</table><h2>Offene Prüfpunkte</h2><p>${report.accounts.reconciliation.filter(row => !row.complete && !row.isRepayment).length} unvollständig belegte Auszahlungen; ${report.accounts.missingAssignments.length} Belege ohne Zuordnung; ${report.accounts.blockedDocuments.length} gesperrte Budgetzuordnungen.</p><p>Die Originalbelege liegen im Unterverzeichnis belege. Bericht drucken: Druckfunktion des Browsers verwenden.</p></html>`;
+  return `<!doctype html><html lang="de"><meta charset="utf-8"><title>AG Jahresbericht ${report.year}</title><style>body{font:15px/1.5 system-ui;max-width:1100px;margin:40px auto;padding:16px;color:#17212b}table{border-collapse:collapse;width:100%;margin:24px 0}td,th{border:1px solid #87939e;padding:8px;text-align:left;overflow-wrap:anywhere}h2{margin-top:40px}@media print{body{margin:0}tr{break-inside:avoid}h2{break-after:avoid}}a{color:inherit}</style><h1>Bunte AG · Jahresbericht ${report.year}</h1><p>${html(report.status)} · ${html(report.generatedAt)}</p>${report.notes.map(note => `<p>${html(note)}</p>`).join('')}<h2>Gesamtkonto</h2><p>Anfangsstand im Berichtsjahr: ${report.bankAccount.openingCents === null ? html('Nicht bestätigt') : html(euros(report.bankAccount.openingCents))} · Kontostand zum letzten importierten Buchungstag (${html(report.bankAccount.lastBookingDate)}): ${report.bankAccount.closingCents === null ? html('Nicht bestätigt') : html(euros(report.bankAccount.closingCents))}</p><h2>Virtuelle Konten und Jahresabschluss</h2><table><tr><th>Budget</th><th>Anfang</th><th>Zuschüsse</th><th>Bezahlt</th><th>Offene Belege</th><th>Endkontostand</th><th>Rückzahlungsvorschlag</th></tr>${report.accounts.accounts.map(account => row([account.name, euros(0), euros(account.creditedCents), euros(account.spentCents), euros(account.reservedCents), euros(account.balanceCents), euros(account.repaymentOutstandingCents)])).join('')}</table><h2>Zuschusszeiträume</h2><table><tr><th>Förderzeitraum</th><th>Erwartet</th><th>Bestätigt</th><th>Noch nicht zugeordnet</th></tr>${report.grants.map(period => row([`${period.from} – ${period.through}`, euros(period.expectedCents), euros(period.receivedCents), euros(period.remainingCents)])).join('')}</table><h2>Tatsächliche Bankumsätze und Belegabgleich</h2><table><tr><th>Datum</th><th>Empfänger / Zahler</th><th>Betrag</th><th>Verwendungszweck</th><th>Prüfung</th></tr>${report.transactions.map(record => row([record.transaction.date, record.transaction.payee, euros(record.transaction.amountCents), record.transaction.notes, record.missingReceipt ? 'Belegsumme unvollständig' : record.missingAssignment ? 'Zuordnung fehlt' : 'Prüfstand vollständig'])).join('')}</table><h2>Rechnungen, Verantwortliche und Kostenarten</h2><table><tr><th>Original</th><th>Datum / Nummer</th><th>Rechnungsbetrag</th><th>Hochladende Person</th><th>Verantwortlich</th><th>Kostenträger</th><th>Positivlisten-Kategorie</th><th>Verknüpfungen / Prüfstatus</th></tr>${report.documents.map(doc => `<tr><td><a href="${html(doc.original)}">${html(doc.name)}</a></td><td>${html(doc.fields.date)} · ${html(doc.fields.invoice)}</td><td>${html(euros(doc.fields.amountCents || 0))}</td><td>${html(doc.uploaderName)}</td><td>${html(doc.responsibleName)}</td><td>${html(doc.effectiveFunds)}</td><td>${html(report.costCategories.find(tag => tag.tag === doc.assignment?.costTag)?.label || 'Fehlt')}</td><td>${html(doc.links.map(link => `${link.transactionId}: ${euros(link.amount)}`).join('; '))} · ${html(doc.error || doc.state)}</td></tr>`).join('')}</table><h2>Offene Prüfpunkte</h2><p>${report.accounts.reconciliation.filter(row => !row.complete && !row.isRepayment).length} unvollständig belegte Auszahlungen; ${report.accounts.missingAssignments.length} Belege ohne Zuordnung; ${report.accounts.blockedDocuments.length} gesperrte Budgetzuordnungen.</p><p>Die Originalbelege liegen im Unterverzeichnis belege. Bericht drucken: Druckfunktion des Browsers verwenden.</p></html>`;
 }
 function crc32(data: Buffer) {
   let value = 0xffffffff;

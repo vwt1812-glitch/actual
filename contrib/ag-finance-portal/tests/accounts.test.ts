@@ -118,6 +118,90 @@ void test('virtual funds receive exact grant shares, never carry surplus, and se
     f.close();
   }
 });
+void test('confirmed opening balance produces the overall bank balance without changing virtual grants or duplicating overlapping imports', () => {
+  const f = fixture();
+  try {
+    const rows: Transaction[] = [
+      { id: 'deposit', date: '2026-11-09', amountCents: 3757600 },
+      { id: 'expense', date: '2026-11-10', amountCents: -1234 },
+    ];
+    f.store.importTransactions('test', rows);
+    const before = f.store.bankAccount();
+    assert.equal(before.balanceCents, null);
+    assert.throws(
+      () =>
+        f.store.setOpeningBalance(
+          f.member,
+          0,
+          before.version,
+          before.signature,
+        ),
+      /Admin/,
+    );
+    f.store.setOpeningBalance(f.admin, 0, before.version, before.signature);
+    assert.equal(f.store.bankAccount().balanceCents, 3756366);
+    f.store.importTransactions('overlap', rows);
+    assert.equal(f.store.bankAccount().balanceCents, 3756366);
+    assert.equal(f.store.bankAccount().transactionCount, 2);
+    f.store.importTransactions('later', [
+      { id: 'december', date: '2026-11-26', amountCents: 536800 },
+    ]);
+    assert.equal(f.store.bankAccount().balanceCents, 4293166);
+    assert.throws(
+      () => f.store.setOpeningBalance(f.admin, 100, 1, before.signature),
+      /Konflikt/,
+    );
+    assert(
+      f.store
+        .accounts(2026)
+        .accounts.every(account => account.creditedCents === 0),
+    );
+    assert.equal(
+      annualReport(f.store, config, 2026).bankAccount.closingCents,
+      4293166,
+    );
+  } finally {
+    f.close();
+  }
+});
+void test('moving an invoice from AG General to its owner group updates the available balance and releases the previous reservation', () => {
+  const f = fixture();
+  try {
+    f.grant('retro', 3757600, 'city-2026-may-nov');
+    const doc = f.document(10000, 'agGeneral', 'general');
+    assert.equal(f.store.accounts(2026).accounts[4].reservedCents, 10000);
+    f.store.update(f.member, [
+      {
+        id: doc.id,
+        version: doc.version,
+        assignment: {
+          responsible: f.member.id,
+          fund: 'groupD',
+          kind: 'group',
+          costTag: 'software',
+          eligible: false,
+          budgetYear: 2026,
+        },
+      },
+    ]);
+    assert.equal(f.store.accounts(2026).accounts[4].reservedCents, 0);
+    assert.equal(f.store.accounts(2026).accounts[3].availableCents, 690000);
+    const payment: Transaction = {
+      id: 'payment',
+      date: '2026-12-01',
+      amountCents: -10000,
+    };
+    f.store.importTransactions('test', [payment]);
+    f.store.link(f.member, doc.id, f.store.get(doc.id).version, [
+      { transactionId: payment.id, amount: 10000 },
+    ]);
+    assert.equal(f.store.accounts(2026).accounts[3].availableCents, 690000);
+    assert.equal(f.store.accounts(2026).accounts[3].reservedCents, 0);
+    assert.equal(f.store.accounts(2026).accounts[3].spentCents, 10000);
+  } finally {
+    f.close();
+  }
+});
 void test('multiple invoices must sum exactly to one booking, version conflicts roll back the entire selection', () => {
   const f = fixture();
   try {
@@ -365,6 +449,25 @@ void test('invoice extraction prefers gross payable amount over tax/net and pars
         amountCents: -31790,
         payee: 'BEISPIEL SHOP PAYMENTS EUROPE',
         notes: 'SIM-GROSS-01',
+      },
+    ]).ranked[0].reasons.includes('Empfänger'),
+  );
+});
+void test('invoice total below Rg.-Betrag header is recognized without confusing net, tax or page number', () => {
+  const invoice =
+    'Rechnung                                       Beispiel Versand GmbH\nRechnungs-Nr. SIM-TABLE-01\nRg.-/Liefer-Datum 24.11.2026\nZahlartgebühr   Gesamt-Netto   USt.-Betrag   % USt.    Rg.-Betrag EUR\n                                                    incl. USt.\n                    415,88        79,02       19           494,90       1';
+  const fields = extractFields(invoice);
+  assert.equal(fields.amountCents, 49490);
+  assert.equal(fields.payee, 'Beispiel Versand GmbH');
+  assert.equal(fields.date, '2026-11-24');
+  assert(
+    candidates({ ...fields, payee: 'Büroshop GmbH' }, [
+      {
+        id: 'paypal',
+        date: '2026-11-25',
+        amountCents: -49490,
+        payee: 'PayPal Europe',
+        notes: 'BUEROSHOP Rechnung',
       },
     ]).ranked[0].reasons.includes('Empfänger'),
   );

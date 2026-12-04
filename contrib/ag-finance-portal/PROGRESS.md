@@ -103,3 +103,13 @@ Die Förderprüfung wurde ergänzt: Alle Kontoausgaben bleiben sichtbar; förder
 - HTTPS-Proxy, Secret-Mounts, tägliche verschlüsselte Sicherung, Aufbewahrung und Wiederherstellung organisatorisch und technisch einrichten.
 
 Es gab kein Deployment, keine Bankanmeldung, keinen Produktivimport und keinen Zugriff auf Pi-Daten. Diese Version ist eine überprüfbare Entwicklungsbasis, keine Freigabe zur produktiven Finanzabrechnung.
+
+## Ergänzung vom 4. Dezember 2026: Konten und einzelne Rechnungen
+
+Die Seite „Konten“ zeigt das Gesamtkonto und die fünf virtuellen Jahresbudgets. Auf anderen Seiten wird die Kontenübersicht nicht mehr eingeblendet. Der Gesamtsaldo entsteht aus einem ausdrücklich bestätigten Anfangssaldo und allen importierten gebuchten Umsätzen. Ohne bestätigten Anfangssaldo bleibt er unbekannt. Adminänderungen sind versioniert, gegen zwischenzeitliche Importe abgesichert und protokolliert. Überlappende Exporte erhöhen den Saldo nicht doppelt. Der Jahresbericht enthält auch Anfangs- und Schlussbestand des Gesamtkontos.
+
+Jede Rechnung hat unmittelbar sichtbare Felder für Kostenart, Budget und Jahr. „Eigene Gruppierung“ verwendet die Vorgabe der hochladenden Person. Gespeicherte Zuordnung, verknüpfter Betrag und Reservierung werden angezeigt. Ein Wechsel zwischen AG Allgemein und Gruppierung aktualisiert die verfügbaren Budgets atomar. Ein gemeinsamer Beleg bleibt nach 2:1:1:1 aufgeteilt.
+
+Die Texterkennung unterstützt Rechnungsbeträge unter einer Tabellenspalte „Rg.-Betrag“ und Firmenangaben im Briefkopf. Beim Empfängerabgleich werden auch Zahlungszweck und unterschiedliche Umlautschreibweisen berücksichtigt. Vorschläge benötigen weiterhin Bestätigung.
+
+Prüfungen: 60 Tests erfolgreich; Portal-Build und Actual-Typprüfung erfolgreich. Browserablauf prüft die eigene Kontenseite, Anfangssaldo und direkte Umzuordnung sowie bestehende Upload-, Matching- und Importabläufe bei mobilen und großen Ansichten. Native Texterkennung für Text-PDF, JPEG, Scan-PDF und Sparkassen-PDF erfolgreich. Die lokale Testinstanz wurde vor dem Update gesichert. Originaldateien, Eigentümer, Zuordnungen, Bankumsätze und Zuschussverknüpfungen bleiben erhalten. Keine Produktivbereitstellung.
