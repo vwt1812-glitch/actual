@@ -517,3 +517,222 @@ footer {
 .cost-note {
   color: var(--muted);
 }
+/* Compact overview; forms stay available in native, keyboard-accessible details. */
+.nav-short {
+  display: none;
+}
+.test-banner {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.bank {
+  margin: 8px 0 20px;
+  padding: 0;
+  border: 0;
+}
+.bank > summary {
+  color: var(--muted);
+}
+.panel-details {
+  margin: 0 0 24px;
+  padding: 8px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.panel-details > section {
+  margin: 12px 0;
+  border: 0;
+  padding: 0;
+}
+summary {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+}
+.upload-advanced {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.upload-advanced .formgrid {
+  margin-block: 12px 0;
+}
+.upload form {
+  gap: 12px;
+}
+.upload .formgrid {
+  margin-block: 8px;
+}
+.receipt-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.receipt-head label {
+  min-width: 0;
+  align-items: start;
+}
+.receipt-head strong {
+  overflow-wrap: anywhere;
+}
+.receipt-head a {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  justify-self: start;
+  margin: 0;
+}
+.receipt-filename {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.receipt-amount {
+  white-space: nowrap;
+}
+.receipt-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.status-pill {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.status-pill.linked {
+  background: #e8f4ee;
+  color: var(--success);
+}
+.receipt-budget {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-bottom: 12px;
+}
+.receipt details {
+  margin-top: 8px;
+  padding-top: 0;
+}
+.receipt .receipt-assignment {
+  margin: 0;
+  padding: 8px 0 16px;
+}
+.receipt-assignment h3 {
+  margin-top: 8px;
+}
+.receipt-corrections summary {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.document-corrections {
+  padding-block: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.document-corrections [role='group'] {
+  flex-basis: 100%;
+}
+.list-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.list-filters button {
+  justify-self: start;
+}
+.result-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+@media (max-width: 680px) {
+  .app-nav {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+    gap: 2px;
+    padding: 6px max(6px, env(safe-area-inset-left));
+    box-shadow: 0 2px 6px #17212b0a;
+  }
+  .app-nav.admin-nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .app-nav button {
+    min-width: 0;
+    padding: 8px 3px;
+    font-size: 0.8rem;
+    min-height: 44px;
+  }
+  .nav-full {
+    display: none;
+  }
+  .nav-short {
+    display: inline;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .file input {
+    font-size: 16px;
+  }
+  main {
+    padding-top: 20px;
+    padding-bottom: max(32px, env(safe-area-inset-bottom));
+  }
+  .title {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .title > div {
+    min-width: 0;
+  }
+  .title p {
+    font-size: 0.9rem;
+  }
+  .title > button {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+  .receipt-head {
+    gap: 4px 10px;
+  }
+  .receipt-head a {
+    margin-left: 0;
+  }
+  .receipt-head label {
+    font-size: 0.95rem;
+  }
+  .receipt-amount {
+    font-size: 0.95rem;
+  }
+  .receipt-head input[type='checkbox'] {
+    margin-right: 4px;
+    flex-shrink: 0;
+  }
+  .list-filters {
+    grid-template-columns: 1fr;
+  }
+  .virtual-accounts details summary {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+  .panel-details {
+    padding: 8px 16px;
+  }
+}

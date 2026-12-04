@@ -188,3 +188,9 @@ Am Beleg oder bei mehreren ausgewählten Belegen „Zuordnung aufheben“ wähle
 Kontoumsätze zeigen verknüpfte Originalrechnungen direkt mit Teilbetrag, Kategorie und Budget. Unter „Konten“ pro virtuellem Konto „Abbuchungen und offene Belege“ öffnen: bezahlt, reserviert, Bankgebühr und Rückzahlung werden einzeln mit Datum und Belegen angezeigt. Gemeinschaftsausgaben erscheinen mit dem jeweiligen Anteil. Die öffentliche Zusammenfassung enthält diese privaten Einzelpositionen nicht.
 
 Bei aktivem städtischem Leitfaden stehen nur ausdrücklich mit „Ja“ oder „Ja, eingeschränkt“ bezeichnete Kostenarten zur Auswahl. Bedingungen werden angezeigt. Gesperrte Altzuordnungen bleiben lesbar, müssen bei einer neuen Zuordnung aber durch eine zugelassene Kostenart ersetzt werden. Die leere Zuschuss-Spalte bei Haushaltsklausur wird nicht als Zustimmung gewertet.
+
+## Kompakte Bedienung und Handyansicht
+
+Belege zeigen zunächst Betrag, Status und Budget. Zum Ändern „Kategorie und Budget bearbeiten“, „Rechnungsdaten und Kontozuordnung“ oder „Korrigieren oder löschen“ öffnen. Neue Belege ohne Zuordnung öffnen den passenden Bereich direkt. Beleg- und Umsatzsuche sowie Statusfilter helfen bei langen Listen. Bei einem Belegfilterwechsel wird die Sammelauswahl zurückgesetzt.
+
+Die Handyansicht verwendet kurze, oben haftende Reiter, große Berührungsflächen und lesbare Eingabefelder. Uploadjahr und abweichende Gruppierung liegen unter „Jahr und Gruppierung anpassen“; Kontostandberechnung und Zuschussverwaltung sind ebenfalls aufklappbar. Die lokale Testinstanz bleibt auf diesem Computer erreichbar. Für Zugriff von einem echten Telefon ist eine gesondert freizugebende erreichbare Bereitstellung nötig.

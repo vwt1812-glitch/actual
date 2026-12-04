@@ -34,31 +34,36 @@ export function BankAccount({
           </Trans>
         </p>
       )}
-      <dl className="funds">
-        <div>
-          <dt>
-            <Trans>Bestätigter Anfangssaldo bei Kontoeröffnung</Trans>
-          </dt>
-          <dd>
-            {account.openingCents === null ? '–' : euro(account.openingCents)}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            <Trans>Summe der importierten gebuchten Umsätze</Trans>
-          </dt>
-          <dd>{euro(account.importedNetCents)}</dd>
-        </div>
-      </dl>
-      <p>
-        {account.transactionCount}{' '}
-        <Trans>
-          gebuchte Umsätze. Vorgemerkte Umsätze sind nicht enthalten. Der Stand
-          wird aus dem bestätigten Anfangssaldo und der importierten
-          Kontohistorie berechnet; neue CSV-Importe aktualisieren ihn ohne
-          Doppelzählung.
-        </Trans>
-      </p>
+      <details className="bank-calculation">
+        <summary>
+          <Trans>Berechnung und Importumfang</Trans>
+        </summary>
+        <dl className="funds">
+          <div>
+            <dt>
+              <Trans>Bestätigter Anfangssaldo bei Kontoeröffnung</Trans>
+            </dt>
+            <dd>
+              {account.openingCents === null ? '–' : euro(account.openingCents)}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <Trans>Summe der importierten gebuchten Umsätze</Trans>
+            </dt>
+            <dd>{euro(account.importedNetCents)}</dd>
+          </div>
+        </dl>
+        <p>
+          {account.transactionCount}{' '}
+          <Trans>
+            gebuchte Umsätze. Vorgemerkte Umsätze sind nicht enthalten. Der
+            Stand wird aus dem bestätigten Anfangssaldo und der importierten
+            Kontohistorie berechnet; neue CSV-Importe aktualisieren ihn ohne
+            Doppelzählung.
+          </Trans>
+        </p>
+      </details>
       {state.user.role === 'admin' && (
         <details>
           <summary>

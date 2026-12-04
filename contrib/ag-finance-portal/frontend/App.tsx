@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 /* oxlint-disable actual/no-anchor-tag -- Standalone portal uses document and attachment URLs without Actual's router. */
 import { Trans } from 'react-i18next';
 
+import { normalize } from '../src/domain.ts';
 import type { Assignment } from '../src/domain.ts';
 
 import { Admin } from './Admin.tsx';
@@ -35,6 +36,10 @@ export function App() {
   const [budgetYear, setBudgetYear] = useState(() => new Date().getFullYear());
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [receiptQuery, setReceiptQuery] = useState('');
+  const [receiptFilter, setReceiptFilter] = useState('all');
+  const [transactionQuery, setTransactionQuery] = useState('');
+  const [transactionFilter, setTransactionFilter] = useState('all');
   async function refresh() {
     const next = await api<State>('state');
     setState(next);
@@ -75,6 +80,10 @@ export function App() {
         setTag('');
         setKind('group');
         setAll(false);
+        setReceiptQuery('');
+        setReceiptFilter('all');
+        setTransactionQuery('');
+        setTransactionFilter('all');
         setUploadFiles([]);
       }
       setError(e instanceof Error ? e.message : 'Fehler');
@@ -165,7 +174,37 @@ export function App() {
       </main>
     );
   }
-  const visible = state.documents.filter(d => all || d.owner === state.user.id);
+  const visible = state.documents.filter(d => {
+    const linked = state.links.some(link => link.document === d.id);
+    return (
+      (all || d.owner === state.user.id) &&
+      (receiptFilter === 'all' ||
+        (receiptFilter === 'linked' ? linked : !linked)) &&
+      normalize(
+        `${d.name} ${d.fields.payee || ''} ${d.fields.invoice || ''} ${d.fields.amountCents ? euro(d.fields.amountCents) : ''}`,
+      ).includes(normalize(receiptQuery))
+    );
+  });
+  const visibleTransactions = state.transactions.filter(transaction => {
+    const receipts = state.links
+      .filter(link => link.transactionId === transaction.id)
+      .map(
+        link =>
+          state.documents.find(doc => doc.id === link.document)?.name || '',
+      )
+      .join(' ');
+    return (
+      (transactionFilter === 'all' ||
+        (transactionFilter === 'missing'
+          ? state.missing.includes(transaction.id)
+          : transactionFilter === 'expenses'
+            ? transaction.amountCents < 0
+            : transaction.amountCents > 0)) &&
+      normalize(
+        `${transaction.date} ${transaction.payee || ''} ${transaction.notes || ''} ${euro(transaction.amountCents)} ${receipts}`,
+      ).includes(normalize(transactionQuery))
+    );
+  });
   async function assign() {
     await run(async () => {
       await api('batch', {
@@ -212,6 +251,10 @@ export function App() {
                 setTag('');
                 setKind('group');
                 setAll(false);
+                setReceiptQuery('');
+                setReceiptFilter('all');
+                setTransactionQuery('');
+                setTransactionFilter('all');
                 setUploadFiles([]);
               }, false)
             }
@@ -220,30 +263,40 @@ export function App() {
           </button>
         </div>
       </header>
-      <nav aria-label={t('Bereiche')}>
+      <nav
+        className={
+          state.user.role === 'admin' ? 'app-nav admin-nav' : 'app-nav'
+        }
+        aria-label={t('Bereiche')}
+      >
         {[
-          ['inbox', 'Belegeingang'],
-          ['transactions', 'Kontoumsätze'],
-          ['accounts', 'Konten'],
-          ['reports', 'Jahresprüfung'],
-          ...(state.user.role === 'admin' ? [['admin', 'Verwaltung']] : []),
-        ].map(([key, label]) => (
+          ['inbox', 'Belegeingang', 'Belege'],
+          ['transactions', 'Kontoumsätze', 'Umsätze'],
+          ['accounts', 'Konten', 'Konten'],
+          ['reports', 'Jahresprüfung', 'Prüfung'],
+          ...(state.user.role === 'admin'
+            ? [['admin', 'Verwaltung', 'Admin']]
+            : []),
+        ].map(([key, label, short]) => (
           <button
             key={key}
             aria-current={page === key ? 'page' : undefined}
+            aria-label={label}
             onClick={() => setPage(key)}
           >
-            {label}
+            <span className="nav-full" aria-hidden="true">
+              {label}
+            </span>
+            <span className="nav-short" aria-hidden="true">
+              {short}
+            </span>
           </button>
         ))}
       </nav>
       <main>
         {state.config.testMode && (
-          <p className="notice" role="status">
-            <Trans>
-              Getrennte Testinstanz · Uploads und Zuordnungen bleiben in dieser
-              Testdatenbank. Keine Verbindung zu Actual oder zur Bank.
-            </Trans>
+          <p className="test-banner" role="status">
+            <Trans>Lokale Testinstanz · keine Bankverbindung</Trans>
           </p>
         )}
         <div className="title">
@@ -273,14 +326,26 @@ export function App() {
             <Trans>Aktualisieren</Trans>
           </button>
         </div>
-        <div className="bank" role="status">
-          <Trans>Bankimport:</Trans>{' '}
-          {state.bank?.state === 'ok'
-            ? `${t('Letzter Erfolg')} ${new Date(state.bank.lastSuccess).toLocaleString('de-DE')}`
-            : state.bank?.message || t('Noch nicht eingerichtet')}
-          {state.bank?.reauthorizationRequired &&
-            ' · Autorisierung in Actual erneuern'}
-        </div>
+        {(page === 'accounts' ||
+          page === 'admin' ||
+          state.bank?.reauthorizationRequired) && (
+          <details
+            className="bank"
+            open={state.bank?.reauthorizationRequired === true}
+          >
+            <summary>
+              <Trans>Importstatus und Verbindung</Trans>
+            </summary>
+            <p role="status">
+              <Trans>Bankimport:</Trans>{' '}
+              {state.bank?.state === 'ok'
+                ? `${t('Letzter Erfolg')} ${new Date(state.bank.lastSuccess).toLocaleString('de-DE')}`
+                : state.bank?.message || t('Noch nicht eingerichtet')}
+              {state.bank?.reauthorizationRequired &&
+                ' · Autorisierung in Actual erneuern'}
+            </p>
+          </details>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -295,11 +360,16 @@ export function App() {
           <>
             <BankAccount state={state} busy={busy} run={run} />
             <VirtualAccounts state={state} />
-            <Financing
-              state={state}
-              busy={busy}
-              run={state.user.role === 'admin' ? run : undefined}
-            />
+            <details className="panel-details">
+              <summary>
+                <Trans>Zuschüsse und Bankgebühren verwalten</Trans>
+              </summary>
+              <Financing
+                state={state}
+                busy={busy}
+                run={state.user.role === 'admin' ? run : undefined}
+              />
+            </details>
           </>
         )}
         {page === 'inbox' && (
@@ -388,38 +458,47 @@ export function App() {
                       </option>
                     </select>
                   </label>
-                  <label>
-                    <Trans>Upload-Budgetjahr</Trans>
-                    <input
-                      aria-label={t('Upload-Budgetjahr')}
-                      required
-                      disabled={busy}
-                      type="number"
-                      min="2020"
-                      max="2099"
-                      value={budgetYear}
-                      onChange={event =>
-                        setBudgetYear(Number(event.target.value))
-                      }
-                    />
-                  </label>
-                  {state.user.role === 'admin' && (
-                    <label>
-                      <Trans>Gruppierung für den Upload</Trans>
-                      <select
-                        aria-label={t('Gruppierung für den Upload')}
-                        disabled={busy}
-                        value={fund}
-                        onChange={event => setFund(event.target.value)}
-                      >
-                        {state.config.funds.map(account => (
-                          <option key={account.key} value={account.key}>
-                            {account.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
+                  <details className="upload-advanced">
+                    <summary>
+                      <Trans>Jahr und Gruppierung anpassen</Trans> ·{' '}
+                      {budgetYear}
+                    </summary>
+                    <div className="formgrid">
+                      {' '}
+                      <label>
+                        <Trans>Upload-Budgetjahr</Trans>
+                        <input
+                          aria-label={t('Upload-Budgetjahr')}
+                          required
+                          disabled={busy}
+                          type="number"
+                          min="2020"
+                          max="2099"
+                          value={budgetYear}
+                          onChange={event =>
+                            setBudgetYear(Number(event.target.value))
+                          }
+                        />
+                      </label>
+                      {state.user.role === 'admin' && (
+                        <label>
+                          <Trans>Gruppierung für den Upload</Trans>
+                          <select
+                            aria-label={t('Gruppierung für den Upload')}
+                            disabled={busy}
+                            value={fund}
+                            onChange={event => setFund(event.target.value)}
+                          >
+                            {state.config.funds.map(account => (
+                              <option key={account.key} value={account.key}>
+                                {account.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  </details>
                 </div>
                 {state.budgets.accounts[4].availableCents <= 0 && (
                   <p>
@@ -467,10 +546,59 @@ export function App() {
                 <input
                   type="checkbox"
                   checked={all}
-                  onChange={e => setAll(e.target.checked)}
+                  onChange={e => {
+                    setAll(e.target.checked);
+                    setSelected([]);
+                  }}
                 />{' '}
                 <Trans>Alle anzeigen</Trans>
               </label>
+            </div>
+            <div className="list-filters">
+              <label>
+                <Trans>Belege durchsuchen</Trans>
+                <input
+                  type="search"
+                  value={receiptQuery}
+                  onChange={event => {
+                    setReceiptQuery(event.target.value);
+                    setSelected([]);
+                  }}
+                />
+              </label>
+              <label>
+                <Trans>Belegstatus</Trans>
+                <select
+                  aria-label={t('Belegstatus')}
+                  value={receiptFilter}
+                  onChange={event => {
+                    setReceiptFilter(event.target.value);
+                    setSelected([]);
+                  }}
+                >
+                  <option value="all">
+                    <Trans>Alle Belege</Trans>
+                  </option>
+                  <option value="open">
+                    <Trans>Noch zu bearbeiten</Trans>
+                  </option>
+                  <option value="linked">
+                    <Trans>Mit Zahlung verknüpft</Trans>
+                  </option>
+                </select>
+              </label>
+              {(receiptQuery || receiptFilter !== 'all') && (
+                <button
+                  className="quiet"
+                  onClick={() => {
+                    setReceiptQuery('');
+                    setReceiptFilter('all');
+                    setSelected([]);
+                  }}
+                >
+                  <Trans>Belegfilter zurücksetzen</Trans>
+                </button>
+              )}
             </div>
             {selected.length > 0 && (
               <section className="batch">
@@ -573,8 +701,8 @@ export function App() {
             {!visible.length && (
               <p className="empty">
                 <Trans>
-                  Noch keine Belege vorhanden. Hochgeladene Rechnungen bleiben
-                  hier bis zur Bearbeitung gespeichert.
+                  Keine Belege in dieser Ansicht. Auswahl und Suchbegriff prüfen
+                  oder neue Rechnungen hochladen.
                 </Trans>
               </p>
             )}
@@ -604,9 +732,55 @@ export function App() {
               {state.missing.length}
               <Trans> Umsätze ohne Beleg</Trans>
             </h2>
+            <div className="list-filters">
+              <label>
+                <Trans>Umsätze durchsuchen</Trans>
+                <input
+                  type="search"
+                  value={transactionQuery}
+                  onChange={event => setTransactionQuery(event.target.value)}
+                />
+              </label>
+              <label>
+                <Trans>Umsätze anzeigen</Trans>
+                <select
+                  aria-label={t('Umsätze anzeigen')}
+                  value={transactionFilter}
+                  onChange={event => setTransactionFilter(event.target.value)}
+                >
+                  <option value="all">
+                    <Trans>Alle Umsätze</Trans>
+                  </option>
+                  <option value="missing">
+                    <Trans>Ohne vollständigen Beleg</Trans>
+                  </option>
+                  <option value="expenses">
+                    <Trans>Auszahlungen</Trans>
+                  </option>
+                  <option value="income">
+                    <Trans>Eingänge</Trans>
+                  </option>
+                </select>
+              </label>
+              {(transactionQuery || transactionFilter !== 'all') && (
+                <button
+                  className="quiet"
+                  onClick={() => {
+                    setTransactionQuery('');
+                    setTransactionFilter('all');
+                  }}
+                >
+                  <Trans>Umsatzfilter zurücksetzen</Trans>
+                </button>
+              )}
+            </div>
+            <p className="result-count">
+              {visibleTransactions.length} / {state.transactions.length}{' '}
+              <Trans>Umsätze angezeigt</Trans>
+            </p>
             <div className="ledger">
-              {state.transactions.length ? (
-                state.transactions.map(transaction => (
+              {visibleTransactions.length ? (
+                visibleTransactions.map(transaction => (
                   <article key={transaction.id}>
                     <div>
                       <strong>
@@ -640,7 +814,9 @@ export function App() {
                 ))
               ) : (
                 <p>
-                  <Trans>Noch keine Umsätze importiert.</Trans>
+                  <Trans>
+                    Keine passenden Umsätze. Auswahl und Suchbegriff prüfen.
+                  </Trans>
                 </p>
               )}
             </div>
@@ -648,7 +824,12 @@ export function App() {
         )}
         {page === 'reports' && (
           <>
-            <Financing state={state} />
+            <details className="panel-details">
+              <summary>
+                <Trans>Zuschüsse und Bankgebühren prüfen</Trans>
+              </summary>
+              <Financing state={state} />
+            </details>
             <section>
               <h2>
                 <Trans>Monatliche Mittel</Trans>

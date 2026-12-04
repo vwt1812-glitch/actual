@@ -64,6 +64,25 @@ try {
   await page
     .getByRole('heading', { name: 'Belegeingang', exact: true })
     .waitFor();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const button of await page
+      .getByRole('navigation', { name: 'Bereiche' })
+      .getByRole('button')
+      .all()) {
+      const box = await button.boundingBox();
+      assert(
+        box && box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44,
+      );
+    }
+    assert.equal(
+      await page
+        .getByLabel('Upload-Kategorie der Positivliste', { exact: true })
+        .evaluate(select => getComputedStyle(select).fontSize),
+      '16px',
+    );
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/mobile-inbox.png`, fullPage: true });
   // Valid single-page text PDF, entirely generated test content.
   const text =
@@ -174,7 +193,39 @@ try {
     async () =>
       'Rechnungsnummer: SIM-2026-12\nZahlbetrag: 84,90 EUR\nRechnungsdatum: 1 Dezember 2026\nVerkauft von: Bürobedarf Beispiel',
   );
-  await page.getByText('Bereit zur Prüfung', { exact: false }).waitFor();
+  await page.getByText('Zahlung offen', { exact: true }).waitFor();
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  const stickyNavigation = await page
+    .getByRole('navigation', { name: 'Bereiche' })
+    .boundingBox();
+  assert(stickyNavigation && Math.abs(stickyNavigation.y) < 1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('.receipt-assignment-panel')).not.toHaveAttribute(
+    'open',
+    '',
+  );
+  await expect(page.locator('.receipt-corrections')).not.toHaveAttribute(
+    'open',
+    '',
+  );
+  const compactCard = await page.locator('.receipt').boundingBox();
+  assert(compactCard && compactCard.height < 500);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: `${out}/mobile-compact-inbox.png`,
+    fullPage: true,
+  });
+  await page
+    .getByLabel('Belege durchsuchen', { exact: true })
+    .fill('keine-passende-rechnung');
+  await expect(page.locator('.receipt')).toHaveCount(0);
+  await page
+    .getByRole('button', { name: 'Belegfilter zurücksetzen', exact: true })
+    .click();
+  await expect(page.locator('.receipt')).toHaveCount(1);
+  await page.locator('.receipt-assignment-panel > summary').click();
   assert.equal(
     await page
       .getByRole('heading', { name: 'Gesamtkonto der AG', exact: true })
@@ -193,9 +244,10 @@ try {
       exact: true,
     })
     .click();
-  await page
-    .getByText('Gemeinsame Aufteilung 2:1:1:1', { exact: false })
-    .waitFor();
+  await expect(page.locator('.receipt-budget')).toContainText(
+    'Gemeinsam 2:1:1:1',
+  );
+  await page.locator('.receipt-assignment-panel > summary').click();
   await page
     .getByLabel('Budget dieser Rechnung', { exact: true })
     .selectOption('group');
@@ -205,6 +257,8 @@ try {
       exact: true,
     })
     .click();
+  await expect(page.locator('.receipt-budget')).toContainText('Politbande');
+  await page.locator('.receipt-assignment-panel > summary').click();
   await page
     .getByText(
       'Bis zur Verknüpfung wird der Betrag als offener Beleg reserviert.',
@@ -229,6 +283,7 @@ try {
     .locator('.bank-balance')
     .getByText('-84,90 €', { exact: true })
     .waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/mobile-accounts.png`, fullPage: true });
   await page.getByRole('button', { name: 'Belegeingang', exact: true }).click();
   await page.getByLabel('Demo-Rechnung.pdf auswählen').check();
@@ -266,6 +321,7 @@ try {
     ),
     false,
   );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/mobile-assigned.png`, fullPage: true });
   await page
     .getByRole('button', { name: 'Jahresprüfung', exact: true })
@@ -288,6 +344,7 @@ try {
     1,
   );
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/desktop-report.png`, fullPage: true });
   await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
   await page
@@ -342,6 +399,7 @@ try {
     ),
     false,
   );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: `${out}/mobile-bank-preview.png`,
     fullPage: true,
@@ -571,6 +629,20 @@ try {
   );
   await page.getByRole('button', { name: 'Kontoumsätze', exact: true }).click();
   const combinedRow = page.getByRole('article').filter({ hasText: 'Demo C' });
+  await page
+    .getByLabel('Umsätze durchsuchen', { exact: true })
+    .fill('Sammelrechnung-1');
+  await expect(page.locator('.ledger > article')).toHaveCount(1);
+  await page
+    .getByRole('button', { name: 'Umsatzfilter zurücksetzen', exact: true })
+    .click();
+  await page
+    .getByLabel('Umsätze anzeigen', { exact: true })
+    .selectOption('income');
+  await expect(page.locator('.ledger > article')).toHaveCount(3);
+  await page
+    .getByRole('button', { name: 'Umsatzfilter zurücksetzen', exact: true })
+    .click();
   await expect(
     combinedRow.getByRole('heading', {
       name: 'Verknüpfte Rechnungen',
@@ -594,6 +666,7 @@ try {
     .locator('summary')
     .filter({ hasText: 'Summe stimmt' })
     .waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: `${out}/mobile-combined-receipts.png`,
     fullPage: true,
@@ -630,6 +703,7 @@ try {
     ),
     false,
   );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: `${out}/mobile-account-expenses.png`,
     fullPage: true,
@@ -732,6 +806,7 @@ try {
   const correctionRow = page
     .locator('.receipt')
     .filter({ hasText: 'Demo-Gruppe.pdf' });
+  await correctionRow.locator('.receipt-corrections > summary').click();
   await correctionRow
     .getByRole('button', { name: 'Zuordnung aufheben', exact: true })
     .click();
@@ -747,6 +822,7 @@ try {
   await correctionRow
     .getByRole('button', { name: 'Aufheben bestätigen', exact: true })
     .click();
+  await correctionRow.locator('.receipt-corrections > summary').click();
   await expect(
     correctionRow.getByRole('button', {
       name: 'Zuordnung aufheben',
@@ -782,6 +858,7 @@ try {
     ),
     false,
   );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: `${out}/mobile-shared-320.png`,
     fullPage: true,
@@ -791,6 +868,7 @@ try {
     'Browserfluss bestanden: Anmeldung, Upload, Zuordnung, Matching, Jahresprüfung; 390px/1280px.',
   );
 } finally {
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/last-state.png`, fullPage: true });
   await browser.close();
   await new Promise<void>(r => server.close(() => r()));

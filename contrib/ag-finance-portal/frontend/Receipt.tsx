@@ -37,9 +37,25 @@ export function Receipt({
       row.allocation &&
       ownLinks.some(link => link.transactionId === row.transaction.id),
   );
+  const category = state.config.costTags.find(
+    tag => tag.tag === d.assignment?.costTag,
+  );
+  const budgetName =
+    d.assignment?.kind === 'shared'
+      ? t('Gemeinsam 2:1:1:1')
+      : state.config.funds.find(fund => fund.key === d.assignment?.fund)?.name;
+  const status = ownLinks.length
+    ? t('Mit Zahlung verknüpft')
+    : d.state === 'pending'
+      ? t('Wird ausgelesen')
+      : d.state === 'error' || d.state === 'budget-blocked'
+        ? t('Bitte prüfen')
+        : !d.assignment
+          ? t('Zuordnung fehlt')
+          : t('Zahlung offen');
   return (
     <article className="receipt">
-      {bankFee && (
+      {bankFee && state.config.actualConfigured && (
         <p className="notice">
           <Trans>
             Mit einer Bankgebühr verknüpft: Die Budgetauswertung belastet AG
@@ -58,52 +74,58 @@ export function Receipt({
             checked={selected}
             onChange={select}
           />
-          <strong>{d.name}</strong>
+          <span>
+            <strong>{d.fields.payee || d.name}</strong>
+            {d.fields.payee && (
+              <span className="receipt-filename">{d.name}</span>
+            )}
+          </span>
         </label>
+        <strong className="receipt-amount">
+          {d.fields.amountCents ? euro(d.fields.amountCents) : '–'}
+        </strong>
         <a href={`/api/documents/${d.id}/download`}>
           <Trans>Original laden</Trans>
         </a>
       </div>
-      <p className="meta">
-        <Trans>Hochgeladen von </Trans>
-        {state.users.find(u => u.id === d.owner)?.name}
-        <Trans> ·</Trans>{' '}
-        {d.state === 'pending'
-          ? t('Texterkennung ausstehend')
-          : d.state === 'error'
-            ? t('Manuelle Erfassung erforderlich')
-            : t('Bereit zur Prüfung')}
-        {d.assignment
-          ? ` · ${state.config.funds.find(f => f.key === d.assignment?.fund)?.name}`
-          : ' · Zuordnung fehlt'}
-        {d.published && ' · An Actual übertragen'}
+      <p className="receipt-status">
+        <span
+          className={ownLinks.length ? 'status-pill linked' : 'status-pill'}
+        >
+          {status}
+        </span>
+        {d.fields.date && <span>{d.fields.date}</span>}
       </p>
-      {d.error && <p role="status">{d.error}</p>}
-      {ownLinks.length > 0 && (
-        <p className="notice">
-          <Trans>
-            Bereits mit einer Zahlung verknüpft. Eine weitere Zuordnung ist
-            gesperrt. Zum Korrigieren zuerst die Zuordnung aufheben.
-          </Trans>
+      {d.assignment && (
+        <p className="receipt-budget">
+          {budgetName} · {category?.label}
         </p>
       )}
-      <DocumentCorrections
-        documents={[d]}
-        state={state}
-        busy={busy}
-        run={run}
-      />
-      <ReceiptAssignment
-        document={d}
-        state={state}
-        editable={editable}
-        busy={busy}
-        run={run}
-      />
+      {d.error && <p role="status">{d.error}</p>}
+      <details
+        className="receipt-assignment-panel"
+        open={!d.assignment && !ownLinks.length}
+      >
+        <summary>
+          <Trans>Kategorie und Budget bearbeiten</Trans>
+        </summary>
+        <ReceiptAssignment
+          document={d}
+          state={state}
+          editable={editable}
+          busy={busy}
+          run={run}
+        />
+      </details>
       <details>
         <summary>
           <Trans>Rechnungsdaten und Kontozuordnung</Trans>
         </summary>
+        <p className="meta">
+          <Trans>Hochgeladen von</Trans>{' '}
+          {state.users.find(user => user.id === d.owner)?.name}
+          {d.published && <Trans> · An Actual übertragen</Trans>}
+        </p>
         {editable && (
           <button
             className="quiet"
@@ -274,6 +296,27 @@ export function Receipt({
           </button>
         )}
       </details>
+      {editable && (
+        <details className="receipt-corrections">
+          <summary>
+            <Trans>Korrigieren oder löschen</Trans>
+          </summary>
+          {ownLinks.length > 0 && (
+            <p>
+              <Trans>
+                Bereits mit einer Zahlung verknüpft. Für eine neue Verknüpfung
+                zuerst die bisherige Zuordnung aufheben.
+              </Trans>
+            </p>
+          )}
+          <DocumentCorrections
+            documents={[d]}
+            state={state}
+            busy={busy}
+            run={run}
+          />
+        </details>
+      )}
     </article>
   );
 }
