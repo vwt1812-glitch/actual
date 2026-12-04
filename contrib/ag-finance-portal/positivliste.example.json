@@ -1,145 +1,208 @@
 {
-  "notice": "Orientierung aus der vorhandenen städtischen Positiv-/Negativliste, Stand 01.05.2014. Aktuellen Bescheid und Einschränkungen vor dem Verwendungsnachweis prüfen.",
+  "notice": "Auswahl gemäß Positiv-/Negativliste Stand 01.05.2014: nur ausdrücklich Ja oder Ja, eingeschränkt. Einschränkungen beachten; Altzuordnungen bleiben in Berichten erhalten.",
   "costTags": [
     {
       "tag": "mw-buero-bedarf",
       "label": "Bürobedarf",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-fachliteratur",
       "label": "Fachzeitschriften und Fachbücher",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-fahrten-partnerstaedte",
       "label": "Fahrten in Partnerstädte",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-fortbildung-mitglieder",
       "label": "Fortbildung von Fraktionsmitgliedern",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-fortbildung-personal",
       "label": "Fortbildung von Mitarbeitenden",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-personal",
       "label": "Notwendiges Personal einschließlich Nebenkosten",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-getraenke-sitzungen",
       "label": "Getränke bei Sitzungen",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-grusskarten",
       "label": "Grußkarten der Fraktion/Ausschussgemeinschaft",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-haushaltsklausur",
       "label": "Haushaltsklausur",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": false
     },
     {
       "tag": "mw-kontofuehrung",
       "label": "Kontoführungsgebühren",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-kopieren",
       "label": "Kopierkosten",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-buchhaltung-pruefung",
       "label": "Finanzbuchhaltung und Wirtschaftsprüfung",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Kosten für Bilanzbuchhaltung."
     },
     {
       "tag": "mw-porto-telefon-edv",
       "label": "Porto, Telefon und EDV",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-rundfunk",
       "label": "Rundfunkgebühren",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-tageszeitung",
       "label": "Tageszeitungen für die Geschäftsstelle",
-      "status": "eligible"
+      "status": "eligible",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Für die Geschäftsstelle der Fraktion oder Ausschussgemeinschaft."
     },
     {
       "tag": "mw-versicherung",
       "label": "Vorgeschriebene Versicherungen",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Gegebenenfalls Abschluss vorgeschriebener Versicherungen."
     },
     {
       "tag": "mw-kommunalpolitische-beitraege",
       "label": "Beiträge an kommunalpolitische Vereinigungen",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "restricted",
+      "note": "Nur kommunalpolitische Vereinigungen, die die Fraktion bei ihrer Aufgabenwahrnehmung unterstützen. Örtliche Vereinsmitgliedschaften sind ausgenommen; Ausnahme laut Liste: Bürger- und Vorstadtvereine."
     },
     {
       "tag": "mw-bewirtung",
       "label": "Bewirtung",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "restricted",
+      "note": "Intern nur Imbiss und Erfrischungsgetränke; bei Bewirtung Externer sind Ausnahmen möglich."
     },
     {
       "tag": "mw-fraktionszeitung",
       "label": "Fraktionszeitung",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "restricted",
+      "note": "Strikter Bezug zur Fraktionsarbeit erforderlich; Parteiwerbung ist nicht zuschussfähig."
     },
     {
       "tag": "mw-geschenke-mitarbeitende",
       "label": "Geschenke an Mitarbeitende",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Nur im für städtische Beschäftigte zulässigen Umfang."
     },
     {
       "tag": "mw-krankenhausbesuch",
       "label": "Geschenke bei Krankenhausbesuchen",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Nur für Fraktionsmitglieder oder ehemalige Fraktionsmitglieder."
     },
     {
       "tag": "mw-trauerkranz",
       "label": "Kränze bei Beerdigungen",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Nur für Fraktionsmitglieder oder ehemalige Fraktionsmitglieder."
     },
     {
       "tag": "mw-oeffentlichkeitsarbeit",
       "label": "Öffentlichkeitsarbeit",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Strikter Bezug zur Fraktionsarbeit erforderlich."
     },
     {
       "tag": "mw-pressegespraech",
       "label": "Pressegespräch mit Essen/Getränken",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "yes"
     },
     {
       "tag": "mw-reisekosten",
       "label": "Reisekosten",
-      "status": "review"
+      "status": "review",
+      "selectable": true,
+      "approval": "yes",
+      "note": "Berechnung nach BayRKG; Rückholkosten zu Sitzungen sind ausgenommen."
     },
     {
       "tag": "mw-inserate-anzeigen",
       "label": "Inserate und Anzeigen",
-      "status": "ineligible"
+      "status": "ineligible",
+      "selectable": false
     },
     {
       "tag": "mw-rueckholkosten-sitzung",
       "label": "Rückholkosten zu Sitzungen",
-      "status": "ineligible"
+      "status": "ineligible",
+      "selectable": false
     },
     {
       "tag": "mw-spenden",
       "label": "Spenden",
-      "status": "ineligible"
+      "status": "ineligible",
+      "selectable": false
     }
   ]
 }

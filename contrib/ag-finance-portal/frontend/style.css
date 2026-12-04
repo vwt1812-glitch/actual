@@ -498,3 +498,22 @@ footer {
     justify-self: start;
   }
 }
+.linked-receipts ul,
+.account-entries ul {
+  padding-left: 20px;
+}
+.linked-receipts li,
+.account-entries li {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.account-entries li {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.account-entries li:last-child {
+  border-bottom: 0;
+}
+.cost-note {
+  color: var(--muted);
+}

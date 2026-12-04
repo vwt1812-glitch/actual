@@ -45,7 +45,14 @@ export type Config = {
   grantRecurringFrom?: string;
   bankFees?: { fund: string; costTag: string };
   sharedWeights: [string, number][];
-  costTags: { tag: string; label: string; status: string }[];
+  costTags: {
+    tag: string;
+    label: string;
+    status: string;
+    selectable?: boolean;
+    approval?: 'yes' | 'restricted';
+    note?: string;
+  }[];
   actual?: {
     serverURL: string;
     budgetId: string;
@@ -118,7 +125,7 @@ export function validateConfig(config: Config): Config {
   }
   if (
     config.bankFees &&
-    (!config.funds.some(f => f.key === config.bankFees?.fund) ||
+    (config.bankFees.fund !== config.funds[4]?.key ||
       !config.costTags.some(t => t.tag === config.bankFees?.costTag))
   ) {
     throw new Error('Finanzierung der Bankgebühren prüfen');

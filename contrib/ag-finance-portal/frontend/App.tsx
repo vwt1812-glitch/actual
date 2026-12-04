@@ -9,6 +9,7 @@ import type { Assignment } from '../src/domain.ts';
 import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
 import { BatchPayment } from './BatchPayment.tsx';
+import { CostNote, CostOptions } from './CostOptions.tsx';
 import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
 import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
@@ -315,6 +316,7 @@ export function App() {
                 </Trans>
               </p>
               <form onSubmit={upload}>
+                <CostNote categories={state.config.costTags} current={tag} />
                 <label className="file">
                   <Trans>Belege auswählen</Trans>
                   <input
@@ -349,11 +351,10 @@ export function App() {
                       <option value="">
                         <Trans>Bitte wählen</Trans>
                       </option>
-                      {state.config.costTags.map(category => (
-                        <option key={category.tag} value={category.tag}>
-                          {category.label}
-                        </option>
-                      ))}
+                      <CostOptions
+                        categories={state.config.costTags}
+                        current={tag}
+                      />
                     </select>
                   </label>
                   <label>
@@ -477,6 +478,7 @@ export function App() {
                   {selected.length}
                   <Trans> Belege gemeinsam zuordnen</Trans>
                 </h2>
+                <CostNote categories={state.config.costTags} current={tag} />
                 <div className="formgrid">
                   <label>
                     <Trans>Ausgabeverantwortung</Trans>
@@ -535,11 +537,10 @@ export function App() {
                       <option value="">
                         <Trans>Bitte wählen</Trans>
                       </option>
-                      {state.config.costTags.map(t => (
-                        <option key={t.tag} value={t.tag}>
-                          {t.label}
-                        </option>
-                      ))}
+                      <CostOptions
+                        categories={state.config.costTags}
+                        current={tag}
+                      />
                     </select>
                   </label>
                 </div>

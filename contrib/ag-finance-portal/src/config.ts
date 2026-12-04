@@ -19,11 +19,18 @@ export function mergeCostGuide(config: Config): Config {
   return {
     ...config,
     costGuideNotice: guide.notice,
+    bankFees: config.bankFees
+      ? {
+          ...config.bankFees,
+          fund: config.funds[4].key,
+          costTag: 'mw-kontofuehrung',
+        }
+      : undefined,
     costTags: [
-      ...config.costTags,
-      ...guide.costTags.filter(
-        tag => !config.costTags.some(existing => existing.tag === tag.tag),
-      ),
+      ...config.costTags
+        .filter(tag => !guide.costTags.some(row => row.tag === tag.tag))
+        .map(tag => ({ ...tag, selectable: false })),
+      ...guide.costTags,
     ],
   };
 }

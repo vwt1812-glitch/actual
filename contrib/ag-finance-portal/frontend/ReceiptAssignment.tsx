@@ -4,6 +4,7 @@ import { Trans } from 'react-i18next';
 import type { Assignment } from '../src/domain.ts';
 import type { Document } from '../src/store.ts';
 
+import { CostNote, CostOptions } from './CostOptions.tsx';
 import { t } from './i18n.ts';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
@@ -64,11 +65,10 @@ export function ReceiptAssignment({
             <option value="">
               <Trans>Bitte wählen</Trans>
             </option>
-            {state.config.costTags.map(tag => (
-              <option key={tag.tag} value={tag.tag}>
-                {tag.label}
-              </option>
-            ))}
+            <CostOptions
+              categories={state.config.costTags}
+              current={category}
+            />
           </select>
         </label>
         <label>
@@ -139,6 +139,7 @@ export function ReceiptAssignment({
             </label>
           )}
       </div>
+      <CostNote categories={state.config.costTags} current={category} />
       {kind === 'general' && generalUnavailable && (
         <p role="alert">
           <Trans>
@@ -152,6 +153,8 @@ export function ReceiptAssignment({
           !editable ||
           busy ||
           !category ||
+          state.config.costTags.find(tag => tag.tag === category)
+            ?.selectable === false ||
           (kind === 'general' && generalUnavailable)
         }
         onClick={() =>

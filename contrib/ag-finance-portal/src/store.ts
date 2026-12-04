@@ -346,6 +346,11 @@ export function createStore(
         const assignment = item.assignment ?? old.assignment;
         if (assignment) {
           const tag = config.costTags.find(t => t.tag === assignment.costTag);
+          if (item.assignment && tag?.selectable === false) {
+            throw new Error(
+              'Zuordnung: Kostenart ist laut Positivliste nicht für neue Zuordnungen auswählbar',
+            );
+          }
           if (
             !users().some(u => u.id === assignment.responsible) ||
             !config.funds.some(f => f.key === assignment.fund) ||

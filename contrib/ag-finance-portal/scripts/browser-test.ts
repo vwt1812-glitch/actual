@@ -7,11 +7,15 @@ import { join, resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 import { bankFileService } from '../src/bank-file-service.ts';
+import { mergeCostGuide } from '../src/config.ts';
 import { portalServer } from '../src/server.ts';
 import { createStore } from '../src/store.ts';
 import { processOne } from '../src/workers.ts';
 const directory = mkdtempSync(join(tmpdir(), 'ag-browser-'));
-const config = JSON.parse(readFileSync('config.example.json', 'utf8'));
+const config = mergeCostGuide({
+  ...JSON.parse(readFileSync('config.example.json', 'utf8')),
+  costGuide: 'city-2014',
+});
 let fundingDate = new Date('2026-12-03T12:00:00Z');
 const store = createStore(join(directory, 'test.sqlite'), config, {
   now: () => fundingDate,
@@ -107,11 +111,31 @@ try {
   assert.equal(store.documents().length, 0);
   await page
     .getByLabel('Upload-Kategorie der Positivliste', { exact: true })
-    .selectOption('software');
+    .selectOption('mw-porto-telefon-edv');
   await page
     .getByRole('button', { name: 'Belege hochladen', exact: true })
     .click();
   await page.getByText('1 Belege gespeichert', { exact: false }).waitFor();
+  const uploadCosts = page.getByLabel('Upload-Kategorie der Positivliste', {
+    exact: true,
+  });
+  assert.equal(await uploadCosts.locator('option').count(), 25);
+  assert.equal(
+    await uploadCosts
+      .locator(
+        'option[value="mw-haushaltsklausur"],option[value="software"],option[value="mw-spenden"]',
+      )
+      .count(),
+    0,
+  );
+  await uploadCosts.selectOption('mw-bewirtung');
+  await page
+    .getByText(
+      'Intern nur Imbiss und Erfrischungsgetränke; bei Bewirtung Externer sind Ausnahmen möglich.',
+      { exact: true },
+    )
+    .waitFor();
+  await uploadCosts.selectOption('mw-porto-telefon-edv');
   await page
     .getByLabel('Belege auswählen', { exact: true })
     .setInputFiles([file, { ...file, name: 'Demo-Kopie.pdf' }]);
@@ -159,7 +183,7 @@ try {
   );
   await page
     .getByLabel('Kostenart dieser Rechnung', { exact: true })
-    .selectOption('software');
+    .selectOption('mw-porto-telefon-edv');
   await page
     .getByLabel('Budget dieser Rechnung', { exact: true })
     .selectOption('shared');
@@ -208,7 +232,9 @@ try {
   await page.screenshot({ path: `${out}/mobile-accounts.png`, fullPage: true });
   await page.getByRole('button', { name: 'Belegeingang', exact: true }).click();
   await page.getByLabel('Demo-Rechnung.pdf auswählen').check();
-  await page.getByLabel(/^Positivlisten-Kategorie/).selectOption('software');
+  await page
+    .getByLabel(/^Positivlisten-Kategorie/)
+    .selectOption('mw-porto-telefon-edv');
   await page
     .getByRole('button', { name: 'Zuordnung speichern', exact: true })
     .click();
@@ -473,7 +499,7 @@ try {
           fund: 'groupA',
           kind: 'group',
           eligible: false,
-          costTag: 'software',
+          costTag: 'mw-porto-telefon-edv',
           budgetYear: 2026,
         },
       },
@@ -506,7 +532,9 @@ try {
     .getByLabel('Sammelzahlung auswählen', { exact: true })
     .selectOption(combinedPayment.id);
   await expect(batch).toContainText('Differenz: 0,00 €');
-  await page.getByLabel(/^Positivlisten-Kategorie/).selectOption('software');
+  await page
+    .getByLabel(/^Positivlisten-Kategorie/)
+    .selectOption('mw-porto-telefon-edv');
   await page
     .getByRole('button', { name: 'Zuordnung speichern', exact: true })
     .click();
@@ -543,6 +571,24 @@ try {
   );
   await page.getByRole('button', { name: 'Kontoumsätze', exact: true }).click();
   const combinedRow = page.getByRole('article').filter({ hasText: 'Demo C' });
+  await expect(
+    combinedRow.getByRole('heading', {
+      name: 'Verknüpfte Rechnungen',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    combinedRow.getByRole('link', {
+      name: 'Sammelrechnung-1.pdf',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    combinedRow.getByRole('link', {
+      name: 'Sammelrechnung-2.pdf',
+      exact: true,
+    }),
+  ).toBeVisible();
   await combinedRow.locator('summary').click();
   await combinedRow
     .locator('summary')
@@ -550,6 +596,42 @@ try {
     .waitFor();
   await page.screenshot({
     path: `${out}/mobile-combined-receipts.png`,
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: 'Konten', exact: true }).click();
+  await page.getByLabel('Budgetjahr anzeigen', { exact: true }).fill('2026');
+  const generalAccount = page.locator('.virtual-accounts article').filter({
+    has: page.getByRole('heading', { name: 'AG Allgemein', exact: true }),
+  });
+  await generalAccount.locator('.account-entries summary').click();
+  await expect(generalAccount.locator('.account-entries')).toContainText(
+    'Kontoführungsgebühr · -11,90 €',
+  );
+  const groupAccount = page.locator('.virtual-accounts article').filter({
+    has: page.getByRole('heading', { name: 'Politbande', exact: true }),
+  });
+  await groupAccount.locator('.account-entries summary').click();
+  await expect(
+    groupAccount.getByRole('link', {
+      name: 'Sammelrechnung-1.pdf',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    groupAccount.getByRole('link', {
+      name: 'Sammelrechnung-2.pdf',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+    false,
+  );
+  await page.screenshot({
+    path: `${out}/mobile-account-expenses.png`,
     fullPage: true,
   });
   await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
@@ -613,7 +695,7 @@ try {
   );
   await page
     .getByLabel('Upload-Kategorie der Positivliste', { exact: true })
-    .selectOption('software');
+    .selectOption('mw-porto-telefon-edv');
   await page
     .getByLabel('Upload-Kostenträger', { exact: true })
     .selectOption('general');

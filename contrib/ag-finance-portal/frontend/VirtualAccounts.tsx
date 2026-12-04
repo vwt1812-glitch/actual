@@ -1,3 +1,4 @@
+/* oxlint-disable actual/no-anchor-tag -- Receipt originals are authenticated downloads. */
 import { useState } from 'react';
 import { Trans } from 'react-i18next';
 
@@ -15,10 +16,10 @@ export function VirtualAccounts({ state }: { state: State }) {
   const year = chosenYear ?? state.budgets.year;
   const [error, setError] = useState('');
   const ledger =
-    selected?.year === year
-      ? selected
-      : year === state.budgets.year
-        ? state.budgets
+    year === state.budgets.year
+      ? state.budgets
+      : selected?.year === year
+        ? selected
         : null;
   async function load(value: number) {
     setYear(value);
@@ -92,6 +93,72 @@ export function VirtualAccounts({ state }: { state: State }) {
                   </dt>
                   <dd>{euro(account.reservedCents)}</dd>
                 </dl>
+              </details>
+              <details className="account-entries">
+                <summary>
+                  <Trans>Abbuchungen und offene Belege</Trans> ·{' '}
+                  {account.entries.length}
+                </summary>
+                {!account.entries.length && (
+                  <p>
+                    <Trans>
+                      Noch keine Abbuchungen oder reservierten Belege.
+                    </Trans>
+                  </p>
+                )}
+                <ul>
+                  {account.entries.map((entry, index) => (
+                    <li key={`${entry.transactionId || 'open'}-${index}`}>
+                      <strong>
+                        {entry.type === 'reservation' ? (
+                          <Trans>Reserviert</Trans>
+                        ) : entry.type === 'bank-fee' ? (
+                          <Trans>Kontoführungsgebühr</Trans>
+                        ) : entry.type === 'repayment' ? (
+                          <Trans>Rückzahlung</Trans>
+                        ) : (
+                          <Trans>Bezahlt</Trans>
+                        )}{' '}
+                        · {euro(-entry.amountCents)}
+                      </strong>
+                      <br />
+                      {entry.date || t('Datum fehlt')} · {entry.payee}
+                      <br />
+                      {entry.notes}
+                      <br />
+                      {
+                        state.config.costTags.find(
+                          category => category.tag === entry.costTag,
+                        )?.label
+                      }
+                      {entry.shared && (
+                        <Trans>
+                          {' '}
+                          · Anteil der Gemeinschaftsausgabe 2:1:1:1
+                        </Trans>
+                      )}
+                      {entry.documentIds.map(id => {
+                        const doc = state.documents.find(doc => doc.id === id);
+                        return doc ? (
+                          <p key={id}>
+                            <a href={`/api/documents/${id}/download`}>
+                              {doc.name}
+                            </a>
+                          </p>
+                        ) : null;
+                      })}
+                      {entry.type === 'bank-fee' &&
+                        !entry.documentIds.length && (
+                          <p>
+                            <Trans>
+                              Aus gebuchtem Bankumsatz; AG Allgemein ist bereits
+                              belastet. Beleg noch nicht verknüpft.
+                            </Trans>
+                          </p>
+                        )}
+                    </li>
+                  ))}
+                </ul>
               </details>
               {year < state.budgets.year && (
                 <p>

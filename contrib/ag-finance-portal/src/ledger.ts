@@ -23,6 +23,17 @@ export type LedgerInput = {
   }[];
   repayments: Repayment[];
 };
+export type AccountEntry = {
+  type: 'expense' | 'reservation' | 'bank-fee' | 'repayment';
+  date: string;
+  amountCents: number;
+  documentIds: string[];
+  transactionId?: string;
+  costTag: string;
+  payee: string;
+  notes: string;
+  shared: boolean;
+};
 export function virtualLedger(
   config: Config,
   input: LedgerInput,
@@ -44,6 +55,7 @@ export function virtualLedger(
     reviewSpentCents: 0,
     categories: {} as Record<string, number>,
     repaidCents: 0,
+    entries: [] as AccountEntry[],
   }));
   const byFund = new Map(funds.map(f => [f.key, f]));
   for (const period of input.periods) {
@@ -139,6 +151,22 @@ export function virtualLedger(
         splitShared(link.amount, allocationWeights),
       )) {
         paidShares[fund] = (paidShares[fund] || 0) + value;
+        const transaction = input.transactions.find(
+          row => row.id === link.transactionId,
+        )!;
+        if (value) {
+          byFund.get(fund)!.entries.push({
+            type: 'expense',
+            date: transaction.date,
+            amountCents: value,
+            documentIds: [doc.id],
+            transactionId: transaction.id,
+            costTag: assignment.costTag,
+            payee: transaction.payee || doc.fields.payee || '',
+            notes: transaction.notes || doc.fields.invoice || '',
+            shared: assignment.kind === 'shared',
+          });
+        }
       }
     }
     const reservedShares = splitShared(reserved, allocationWeights);
@@ -148,6 +176,18 @@ export function virtualLedger(
     for (const key of Object.keys(shares)) {
       addPaid(key, paidShares[key] || 0, assignment.costTag, status);
       byFund.get(key)!.reservedCents += reservedShares[key] || 0;
+      if (reservedShares[key]) {
+        byFund.get(key)!.entries.push({
+          type: 'reservation',
+          date: doc.fields.date || '',
+          amountCents: reservedShares[key],
+          documentIds: [doc.id],
+          costTag: assignment.costTag,
+          payee: doc.fields.payee || doc.name,
+          notes: doc.fields.invoice || '',
+          shared: assignment.kind === 'shared',
+        });
+      }
     }
   }
   for (const row of input.fees) {
@@ -160,14 +200,46 @@ export function virtualLedger(
       config.bankFees?.costTag || 'bankgebuehren',
       row.allocation.status,
     );
+    byFund.get(row.allocation.fund)!.entries.push({
+      type: 'bank-fee',
+      date: row.transaction.date,
+      amountCents: -row.transaction.amountCents,
+      transactionId: row.transaction.id,
+      documentIds: input.links
+        .filter(link => link.transactionId === row.transaction.id)
+        .map(link => link.document),
+      costTag: config.bankFees?.costTag || 'bankgebuehren',
+      payee: row.transaction.payee || 'Bank',
+      notes: row.transaction.notes || '',
+      shared: false,
+    });
   }
   for (const repayment of input.repayments) {
     if (repayment.year === year) {
       byFund.get(repayment.fund)!.repaidCents += repayment.amountCents;
+      const transaction = input.transactions.find(
+        transaction => transaction.id === repayment.transactionId,
+      )!;
+      byFund.get(repayment.fund)!.entries.push({
+        type: 'repayment',
+        date: transaction.date,
+        amountCents: repayment.amountCents,
+        documentIds: [],
+        transactionId: transaction.id,
+        costTag: '',
+        payee: transaction.payee || '',
+        notes: transaction.notes || '',
+        shared: false,
+      });
     }
   }
   const accounts = funds.map(fund => ({
     ...fund,
+    entries: fund.entries.sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (a.transactionId || '').localeCompare(b.transactionId || ''),
+    ),
     openingCents: 0,
     balanceCents: fund.creditedCents - fund.spentCents,
     availableCents: fund.creditedCents - fund.spentCents - fund.reservedCents,

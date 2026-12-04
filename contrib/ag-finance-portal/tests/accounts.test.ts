@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { mergeCostGuide } from '../src/config.ts';
 import { batchCandidates, candidates, extractFields } from '../src/domain.ts';
 import type { Assignment, Config, Transaction } from '../src/domain.ts';
 import {
@@ -87,6 +88,59 @@ function fixture() {
     },
   };
 }
+void test('cost guide allows only explicit yes/restricted rows, preserves legacy tags and blocks unsupported new assignments', () => {
+  const updated = mergeCostGuide({ ...config, costGuide: 'city-2014' });
+  const allowed = updated.costTags.filter(tag => tag.selectable !== false);
+  assert.equal(allowed.length, 24);
+  assert.equal(allowed.filter(tag => tag.approval === 'restricted').length, 3);
+  assert(
+    allowed.every(
+      tag => tag.approval === 'yes' || tag.approval === 'restricted',
+    ),
+  );
+  assert(
+    !allowed.some(tag =>
+      [
+        'mw-haushaltsklausur',
+        'mw-inserate-anzeigen',
+        'mw-spenden',
+        'mw-rueckholkosten-sitzung',
+        'software',
+      ].includes(tag.tag),
+    ),
+  );
+  assert.equal(
+    updated.costTags.find(tag => tag.tag === 'software')?.selectable,
+    false,
+  );
+  assert.equal(updated.bankFees?.fund, 'agGeneral');
+  assert.equal(updated.bankFees?.costTag, 'mw-kontofuehrung');
+  const f = fixture();
+  const doc = f.document(1000);
+  f.store.db.close();
+  const migrated = createStore(join(f.directory, 'db.sqlite'), updated);
+  try {
+    assert.equal(migrated.get(doc.id).assignment?.costTag, 'software');
+    assert.throws(
+      () =>
+        migrated.update(f.member, [
+          { id: doc.id, version: doc.version, assignment: doc.assignment! },
+        ]),
+      /nicht für neue/,
+    );
+    migrated.update(f.member, [
+      {
+        id: doc.id,
+        version: doc.version,
+        assignment: { ...doc.assignment!, costTag: 'mw-buero-bedarf' },
+      },
+    ]);
+    assert.equal(migrated.get(doc.id).assignment?.costTag, 'mw-buero-bedarf');
+  } finally {
+    migrated.db.close();
+    rmSync(f.directory, { recursive: true, force: true });
+  }
+});
 void test('virtual funds receive exact grant shares, never carry surplus, and separate January advances from December bank dates', () => {
   const f = fixture();
   try {
@@ -442,6 +496,14 @@ void test('multiple invoices must sum exactly to one booking, version conflicts 
       { id: b.id, version: b.version },
     ]);
     assert.equal(f.store.links().length, 2);
+    assert.deepEqual(
+      f.store
+        .accounts(2026)
+        .accounts[3].entries.filter(entry => entry.type === 'expense')
+        .map(entry => entry.amountCents)
+        .sort((a, b) => a - b),
+      [10000, 20000],
+    );
     const check = f.store.accounts(2026).reconciliation[0];
     assert.equal(check.complete, true);
     assert.equal(check.documentCount, 2);
@@ -537,6 +599,38 @@ void test('shared invoices conserve cents at 2:1:1:1, and fees never charge a gr
       503,
     );
     assert.equal(f.store.get(shared.id).assignment?.kind, 'shared');
+    const accounts = f.store.accounts(2026).accounts;
+    for (const account of accounts) {
+      assert.equal(
+        account.entries
+          .filter(entry => entry.type === 'reservation')
+          .reduce((sum, entry) => sum + entry.amountCents, 0),
+        account.reservedCents,
+      );
+      assert.equal(
+        account.entries
+          .filter(
+            entry => entry.type === 'expense' || entry.type === 'bank-fee',
+          )
+          .reduce((sum, entry) => sum + entry.amountCents, 0),
+        account.spentCents,
+      );
+    }
+    assert.deepEqual(
+      accounts[4].entries.map(entry => ({
+        type: entry.type,
+        cents: entry.amountCents,
+        documents: entry.documentIds,
+      })),
+      [{ type: 'bank-fee', cents: 1200, documents: [receipt.id] }],
+    );
+    assert(
+      !accounts
+        .slice(0, 4)
+        .some(account =>
+          account.entries.some(entry => entry.transactionId === fee.id),
+        ),
+    );
   } finally {
     f.close();
   }
