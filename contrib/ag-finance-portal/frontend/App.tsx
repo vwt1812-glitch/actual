@@ -9,6 +9,7 @@ import type { Assignment } from '../src/domain.ts';
 import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
 import { BatchPayment } from './BatchPayment.tsx';
+import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
 import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
 import { Receipt } from './Receipt.tsx';
@@ -36,6 +37,13 @@ export function App() {
   async function refresh() {
     const next = await api<State>('state');
     setState(next);
+    setSelected(current =>
+      current.filter(
+        id =>
+          next.documents.some(doc => doc.id === id) &&
+          !next.links.some(link => link.document === id),
+      ),
+    );
     setFund(f => f || next.user.defaultFund);
     setResponsible(r => r || next.user.id);
   }
@@ -551,6 +559,14 @@ export function App() {
                     );
                   }}
                 />
+                <DocumentCorrections
+                  documents={state.documents.filter(doc =>
+                    selected.includes(doc.id),
+                  )}
+                  state={state}
+                  busy={busy}
+                  run={run}
+                />
               </section>
             )}
             {!visible.length && (
@@ -578,6 +594,7 @@ export function App() {
                 busy={busy}
               />
             ))}
+            <ReceiptTrash state={state} busy={busy} run={run} />
           </>
         )}
         {page === 'transactions' && (

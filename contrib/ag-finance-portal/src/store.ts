@@ -90,6 +90,7 @@ export function createStore(
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, entity TEXT NOT NULL, detail TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS status(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS jobs(document TEXT PRIMARY KEY REFERENCES documents(id), attempts INTEGER NOT NULL DEFAULT 0, available INTEGER NOT NULL DEFAULT 0, lease INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS document_trash(document TEXT PRIMARY KEY REFERENCES documents(id),at TEXT NOT NULL);
     PRAGMA user_version=1;`);
   let atomicDepth = 0;
   function atomic<T>(fn: () => T): T {
@@ -217,14 +218,22 @@ export function createStore(
       published: row.published ? String(row.published) : null,
     };
   }
-  function get(id: string): Document {
+  function get(id: string, includeDeleted = false): Document {
+    if (
+      !includeDeleted &&
+      db.prepare('SELECT document FROM document_trash WHERE document=?').get(id)
+    ) {
+      throw new Error('Zuordnung: Beleg liegt im Papierkorb');
+    }
     const row = db.prepare('SELECT * FROM documents WHERE id=?').get(id);
     if (!row) throw new Error('Beleg nicht gefunden');
     return document(row);
   }
   function documents(): Document[] {
     return db
-      .prepare('SELECT * FROM documents ORDER BY rowid DESC')
+      .prepare(
+        'SELECT * FROM documents WHERE id NOT IN (SELECT document FROM document_trash) ORDER BY rowid DESC',
+      )
       .all()
       .map(document);
   }
@@ -252,7 +261,10 @@ export function createStore(
     const hash = digest(data);
     return atomic(() => {
       const old = db.prepare('SELECT id FROM documents WHERE hash=?').get(hash);
-      if (old) return { id: String(old.id), duplicate: true };
+      if (old) {
+        get(String(old.id));
+        return { id: String(old.id), duplicate: true };
+      }
       if (
         assignment &&
         assignment.kind !== 'shared' &&
@@ -555,6 +567,11 @@ export function createStore(
       const doc = get(id);
       authorized(actor, doc);
       if (doc.version !== version) throw new Error('Konflikt: Bitte neu laden');
+      if (links().some(link => link.document === id)) {
+        throw new Error(
+          'Zuordnung: Beleg bereits mit einer Zahlung verknüpft. Bestehende Zuordnung zuerst ausdrücklich aufheben',
+        );
+      }
       if (
         doc.published ||
         !parts.length ||
@@ -631,6 +648,13 @@ export function createStore(
   }
   function finishJob(id: string, text: string, fields: Fields, error?: string) {
     atomic(() => {
+      if (
+        db
+          .prepare('SELECT document FROM document_trash WHERE document=?')
+          .get(id)
+      ) {
+        return;
+      }
       const doc = get(id);
       db.prepare(
         'UPDATE documents SET state=?,text=?,fields=?,error=?,version=version+1 WHERE id=?',
@@ -682,6 +706,12 @@ export function createStore(
           ),
         ),
       })),
+      trash: db
+        .prepare(
+          'SELECT d.*,t.at AS deletedAt FROM documents d JOIN document_trash t ON t.document=d.id ORDER BY t.at DESC',
+        )
+        .all()
+        .map(row => ({ ...document(row), deletedAt: String(row.deletedAt) })),
       transactions: txs,
       links: allLinks,
       users: users(),
@@ -1163,6 +1193,13 @@ export function createStore(
       }
       const selected = items.map(item => ({ ...item, doc: get(item.id) }));
       if (
+        selected.some(item => links().some(link => link.document === item.id))
+      ) {
+        throw new Error(
+          'Zuordnung: Mindestens ein Beleg ist bereits verknüpft. Bestehende Zuordnung zuerst aufheben',
+        );
+      }
+      if (
         selected.reduce(
           (sum, item) => sum + (item.doc.fields.amountCents || 0),
           0,
@@ -1176,6 +1213,74 @@ export function createStore(
         link(actor, item.id, item.version, [
           { transactionId, amount: item.doc.fields.amountCents! },
         ]);
+      }
+    });
+  }
+  function correctDocuments(
+    actor: User,
+    action: 'reset' | 'delete' | 'restore',
+    items: { id: string; version: number }[],
+  ) {
+    return atomic(() => {
+      if (
+        !['reset', 'delete', 'restore'].includes(action) ||
+        !items.length ||
+        items.length > 100 ||
+        new Set(items.map(item => item.id)).size !== items.length
+      ) {
+        throw new Error('Zuordnung: Korrektur und Belegauswahl prüfen');
+      }
+      for (const item of items) {
+        const doc = get(item.id, action === 'restore');
+        authorized(actor, doc);
+        if (doc.version !== item.version) {
+          throw new Error('Konflikt: Beleg neu laden');
+        }
+        if (doc.published) {
+          throw new Error(
+            'Zuordnung: Bereits veröffentlichte Belege in Actual korrigieren',
+          );
+        }
+        const trashed = !!db
+          .prepare('SELECT document FROM document_trash WHERE document=?')
+          .get(item.id);
+        if ((action === 'restore') !== trashed) {
+          throw new Error('Konflikt: Papierkorb neu laden');
+        }
+        const previousLinks = links().filter(link => link.document === item.id);
+        db.prepare('DELETE FROM links WHERE document=?').run(item.id);
+        db.prepare(
+          'UPDATE documents SET assignment=NULL,version=version+1 WHERE id=?',
+        ).run(item.id);
+        if (action === 'delete') {
+          db.prepare('INSERT INTO document_trash VALUES(?,?)').run(
+            item.id,
+            new Date().toISOString(),
+          );
+          db.prepare('DELETE FROM jobs WHERE document=?').run(item.id);
+        } else if (action === 'restore') {
+          db.prepare('DELETE FROM document_trash WHERE document=?').run(
+            item.id,
+          );
+          db.prepare('UPDATE documents SET state=?,error=NULL WHERE id=?').run(
+            doc.fields.amountCents ? 'review' : 'pending',
+            item.id,
+          );
+          if (!doc.fields.amountCents) {
+            db.prepare('INSERT OR IGNORE INTO jobs(document) VALUES(?)').run(
+              item.id,
+            );
+          }
+        } else if (doc.state === 'budget-blocked') {
+          db.prepare(
+            "UPDATE documents SET state='review',error=NULL WHERE id=?",
+          ).run(item.id);
+        }
+        audit(actor.id, `document.${action}`, item.id, {
+          previousAssignment: doc.assignment,
+          previousLinks,
+          originalHash: doc.hash,
+        });
       }
     });
   }
@@ -1265,6 +1370,7 @@ export function createStore(
     recordRepayment,
     retryExtraction,
     linkBatch,
+    correctDocuments,
     fundExpenses,
     financing,
     setFinancialRule,

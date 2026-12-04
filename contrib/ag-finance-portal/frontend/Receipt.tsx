@@ -5,6 +5,7 @@ import { Trans } from 'react-i18next';
 import type { Fields } from '../src/domain.ts';
 import type { Document } from '../src/store.ts';
 
+import { DocumentCorrections } from './DocumentCorrections.tsx';
 import { t } from './i18n.ts';
 import { ReceiptAssignment } from './ReceiptAssignment.tsx';
 import { api, euro } from './shared.ts';
@@ -53,7 +54,7 @@ export function Receipt({
           <input
             type="checkbox"
             aria-label={`${d.name} auswählen`}
-            disabled={!editable || busy}
+            disabled={!editable || busy || ownLinks.length > 0}
             checked={selected}
             onChange={select}
           />
@@ -78,6 +79,20 @@ export function Receipt({
         {d.published && ' · An Actual übertragen'}
       </p>
       {d.error && <p role="status">{d.error}</p>}
+      {ownLinks.length > 0 && (
+        <p className="notice">
+          <Trans>
+            Bereits mit einer Zahlung verknüpft. Eine weitere Zuordnung ist
+            gesperrt. Zum Korrigieren zuerst die Zuordnung aufheben.
+          </Trans>
+        </p>
+      )}
+      <DocumentCorrections
+        documents={[d]}
+        state={state}
+        busy={busy}
+        run={run}
+      />
       <ReceiptAssignment
         document={d}
         state={state}
@@ -170,7 +185,7 @@ export function Receipt({
         {matching?.ranked.slice(0, 5).map(m => (
           <button
             className="quiet"
-            disabled={!editable || busy}
+            disabled={!editable || busy || ownLinks.length > 0}
             key={m.transactionId}
             onClick={() => setTransactionId(m.transactionId)}
           >
@@ -196,7 +211,7 @@ export function Receipt({
           <Trans>Umsatz auswählen</Trans>
           <select
             value={transactionId}
-            disabled={!editable}
+            disabled={!editable || ownLinks.length > 0}
             onChange={e => setTransactionId(e.target.value)}
           >
             <option value="">
@@ -217,7 +232,11 @@ export function Receipt({
         </label>
         <button
           disabled={
-            !editable || busy || !transactionId || !d.fields.amountCents
+            !editable ||
+            busy ||
+            ownLinks.length > 0 ||
+            !transactionId ||
+            !d.fields.amountCents
           }
           onClick={() =>
             void run(() =>
@@ -234,7 +253,7 @@ export function Receipt({
         <SplitLink
           document={d}
           state={state}
-          editable={editable}
+          editable={editable && ownLinks.length === 0}
           busy={busy}
           run={run}
         />

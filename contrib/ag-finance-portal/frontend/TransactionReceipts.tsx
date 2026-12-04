@@ -25,10 +25,7 @@ export function TransactionReceipts({
       !doc.published &&
       doc.state !== 'budget-blocked' &&
       (doc.owner === state.user.id || state.user.role === 'admin') &&
-      !state.links.some(
-        link =>
-          link.document === doc.id && link.transactionId !== transaction.id,
-      ),
+      !state.links.some(link => link.document === doc.id),
   );
   const sum = eligible
     .filter(doc => selected.includes(doc.id))

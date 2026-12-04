@@ -266,6 +266,150 @@ void test('batch matching uses the sum and evidence from all invoices, never a p
     [101, 202],
   );
 });
+void test('receipt corrections release reservations and payment coverage while preventing a second linking until reset', () => {
+  const f = fixture();
+  try {
+    const doc = f.document(10000);
+    const payments: Transaction[] = [
+      { id: 'one', date: '2026-12-01', amountCents: -10000 },
+      { id: 'two', date: '2026-12-02', amountCents: -10000 },
+    ];
+    f.store.importTransactions('test', payments);
+    assert.equal(f.store.accounts(2026).accounts[3].reservedCents, 10000);
+    f.store.link(f.member, doc.id, doc.version, [
+      { transactionId: 'one', amount: 10000 },
+    ]);
+    const linked = f.store.get(doc.id);
+    assert.throws(
+      () =>
+        f.store.link(f.member, doc.id, linked.version, [
+          { transactionId: 'two', amount: 10000 },
+        ]),
+      /bereits/,
+    );
+    assert.throws(
+      () =>
+        f.store.linkBatch(f.member, 'two', payments[1], [
+          { id: doc.id, version: linked.version },
+        ]),
+      /bereits/,
+    );
+    assert.equal(f.store.links()[0].transactionId, 'one');
+    f.store.correctDocuments(f.member, 'reset', [
+      { id: doc.id, version: linked.version },
+    ]);
+    assert.equal(f.store.get(doc.id).assignment, null);
+    assert.equal(f.store.links().length, 0);
+    assert.equal(f.store.accounts(2026).accounts[3].reservedCents, 0);
+    assert.equal(f.store.accounts(2026).accounts[3].spentCents, 0);
+    assert.equal(f.store.snapshot().missing.length, 2);
+    assert.deepEqual(f.store.transactions(), payments);
+    assert.throws(
+      () =>
+        f.store.link(f.member, doc.id, f.store.get(doc.id).version, [
+          { transactionId: 'two', amount: 10000 },
+        ]),
+      /Kategorie/,
+    );
+  } finally {
+    f.close();
+  }
+});
+void test('trash preserves original bytes, removes financial effects and restores without resurrecting assignments or links', () => {
+  const f = fixture();
+  try {
+    const doc = f.document(25000);
+    const original = f.store.blob(doc.id);
+    f.store.importTransactions('test', [
+      { id: 'paid', date: '2026-12-01', amountCents: -25000 },
+    ]);
+    f.store.link(f.member, doc.id, doc.version, [
+      { transactionId: 'paid', amount: 25000 },
+    ]);
+    f.store.correctDocuments(f.member, 'delete', [
+      { id: doc.id, version: f.store.get(doc.id).version },
+    ]);
+    assert.equal(f.store.documents().length, 0);
+    assert.equal(f.store.accounts(2026).accounts[3].spentCents, 0);
+    assert.equal(f.store.transactions().length, 1);
+    assert.deepEqual(f.store.snapshot().missing, ['paid']);
+    assert.equal(f.store.accounts(2026).accounts[3].reservedCents, 0);
+    assert.throws(() => f.store.get(doc.id), /Papierkorb/);
+    assert.throws(
+      () => f.store.upload(f.member, doc.name, original),
+      /Papierkorb/,
+    );
+    assert.equal(f.store.claimJob(), null);
+    f.store.finishJob(doc.id, 'stale worker result', { amountCents: 12345 });
+    const deleted = f.store.snapshot().trash[0];
+    assert.equal(deleted.fields.amountCents, 25000);
+    assert.throws(
+      () =>
+        f.store.correctDocuments(f.member, 'restore', [
+          { id: doc.id, version: doc.version },
+        ]),
+      /Konflikt/,
+    );
+    f.store.correctDocuments(f.member, 'restore', [
+      { id: doc.id, version: deleted.version },
+    ]);
+    assert.equal(f.store.get(doc.id).assignment, null);
+    assert.equal(f.store.get(doc.id).fields.amountCents, 25000);
+    assert.equal(f.store.links().length, 0);
+    assert.equal(f.store.snapshot().trash.length, 0);
+    assert.equal(f.store.accounts(2026).accounts[3].reservedCents, 0);
+    assert.deepEqual(f.store.blob(doc.id), original);
+    assert(f.store.auditLog().some(row => row.action === 'document.delete'));
+    assert(f.store.auditLog().some(row => row.action === 'document.restore'));
+  } finally {
+    f.close();
+  }
+});
+void test('batch deletion rolls back on stale versions, foreign ownership and published receipts', () => {
+  const f = fixture();
+  try {
+    const a = f.document(1000),
+      b = f.document(2000);
+    assert.throws(
+      () =>
+        f.store.correctDocuments(f.member, 'delete', [
+          { id: a.id, version: a.version },
+          { id: b.id, version: b.version - 1 },
+        ]),
+      /Konflikt/,
+    );
+    assert.equal(f.store.documents().length, 2);
+    assert.equal(f.store.snapshot().trash.length, 0);
+    assert.equal(f.store.accounts(2026).accounts[3].reservedCents, 3000);
+    f.store.addUser('Other', 'member', 'groupA', 'simulation-other-password');
+    const other = f.store.users().find(user => user.name === 'Other')!;
+    assert.throws(() =>
+      f.store.correctDocuments(other, 'reset', [
+        { id: a.id, version: a.version },
+      ]),
+    );
+    assert.throws(() =>
+      f.store.correctDocuments(other, 'delete', [
+        { id: a.id, version: a.version },
+      ]),
+    );
+    f.store.db
+      .prepare("UPDATE documents SET published='complete' WHERE id=?")
+      .run(b.id);
+    assert.throws(
+      () =>
+        f.store.correctDocuments(f.admin, 'delete', [
+          { id: a.id, version: a.version },
+          { id: b.id, version: b.version },
+        ]),
+      /veröffentlicht/,
+    );
+    assert.equal(f.store.documents().length, 2);
+    assert.equal(f.store.snapshot().trash.length, 0);
+  } finally {
+    f.close();
+  }
+});
 void test('multiple invoices must sum exactly to one booking, version conflicts roll back the entire selection', () => {
   const f = fixture();
   try {
@@ -678,6 +822,60 @@ void test('HTTP upload requires classification; public API exposes only configur
     });
     assert.equal(downloaded.status, 200);
     assert.equal(downloaded.headers.get('content-type'), 'application/zip');
+    const doc = f.store.documents()[0];
+    const correction = {
+      action: 'delete',
+      items: [{ id: doc.id, version: doc.version }],
+    };
+    assert.equal(
+      (
+        await fetch(`${origin}/api/document-corrections`, {
+          method: 'POST',
+          headers: { origin: headers.origin, 'x-portal-request': '1' },
+          body: JSON.stringify(correction),
+        })
+      ).status,
+      401,
+    );
+    assert.equal(
+      (
+        await fetch(`${origin}/api/document-corrections`, {
+          method: 'POST',
+          headers: {
+            cookie: `portal=${token}`,
+            origin: 'https://other.invalid',
+          },
+          body: JSON.stringify(correction),
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await fetch(`${origin}/api/document-corrections`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(correction),
+        })
+      ).status,
+      200,
+    );
+    assert.equal(f.store.documents().length, 0);
+    const trashed = f.store.snapshot().trash[0];
+    assert.equal(
+      (
+        await fetch(`${origin}/api/document-corrections`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'restore',
+            items: [{ id: trashed.id, version: trashed.version }],
+          }),
+        })
+      ).status,
+      200,
+    );
+    assert.equal(f.store.get(doc.id).assignment, null);
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     f.close();

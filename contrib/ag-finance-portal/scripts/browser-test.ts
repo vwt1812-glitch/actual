@@ -483,7 +483,7 @@ try {
   await page
     .getByRole('button', { name: 'Aktualisieren', exact: true })
     .click();
-  await page.getByLabel('Demo-Rechnung.pdf auswählen').uncheck();
+  await expect(page.getByLabel('Demo-Rechnung.pdf auswählen')).toBeDisabled();
   await page
     .getByLabel('Sammelrechnung-1.pdf auswählen', { exact: true })
     .check();
@@ -646,6 +646,52 @@ try {
     store.documents().find(doc => doc.name === 'Demo-Gruppe.pdf')?.assignment
       ?.fund,
     config.funds[1].key,
+  );
+  const correctionRow = page
+    .locator('.receipt')
+    .filter({ hasText: 'Demo-Gruppe.pdf' });
+  await correctionRow
+    .getByRole('button', { name: 'Zuordnung aufheben', exact: true })
+    .click();
+  await correctionRow
+    .getByRole('button', { name: 'Abbrechen', exact: true })
+    .click();
+  assert(
+    store.documents().find(doc => doc.name === 'Demo-Gruppe.pdf')?.assignment,
+  );
+  await correctionRow
+    .getByRole('button', { name: 'Zuordnung aufheben', exact: true })
+    .click();
+  await correctionRow
+    .getByRole('button', { name: 'Aufheben bestätigen', exact: true })
+    .click();
+  await expect(
+    correctionRow.getByRole('button', {
+      name: 'Zuordnung aufheben',
+      exact: true,
+    }),
+  ).toBeDisabled();
+  assert.equal(
+    store.documents().find(doc => doc.name === 'Demo-Gruppe.pdf')?.assignment,
+    null,
+  );
+  await correctionRow
+    .getByRole('button', { name: 'Beleg löschen', exact: true })
+    .click();
+  await correctionRow
+    .getByRole('button', { name: 'Löschen bestätigen', exact: true })
+    .click();
+  await expect(correctionRow).toHaveCount(0);
+  assert.equal(store.snapshot().trash.length, 1);
+  await page.locator('.receipt-trash summary').click();
+  await page
+    .getByRole('button', { name: 'Beleg wiederherstellen', exact: true })
+    .click();
+  await expect(correctionRow).toHaveCount(1);
+  assert.equal(store.snapshot().trash.length, 0);
+  assert.equal(
+    store.documents().find(doc => doc.name === 'Demo-Gruppe.pdf')?.assignment,
+    null,
   );
   await page.setViewportSize({ width: 320, height: 740 });
   assert.equal(

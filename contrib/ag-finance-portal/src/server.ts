@@ -203,6 +203,13 @@ export function portalServer(
         );
         return;
       }
+      if (path === '/api/document-corrections' && req.method === 'POST') {
+        const input = JSON.parse((await body(req)).toString());
+        if (!Array.isArray(input.items)) throw new Error('Stapel fehlt');
+        store.correctDocuments(actor, input.action, input.items);
+        json(res, { ok: true });
+        return;
+      }
       if (path === '/api/reextract' && req.method === 'POST') {
         const input = JSON.parse((await body(req)).toString());
         store.retryExtraction(actor, input.id, input.version);
