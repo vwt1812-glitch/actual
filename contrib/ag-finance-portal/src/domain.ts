@@ -5,6 +5,7 @@ export type User = {
   name: string;
   role: 'admin' | 'member';
   defaultFund: string;
+  mustChangePassword?: boolean;
 };
 export type Fields = {
   amountCents?: number;

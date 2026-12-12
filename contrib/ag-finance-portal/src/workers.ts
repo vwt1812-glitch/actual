@@ -8,11 +8,43 @@ import { withActual } from './api-session.ts';
 import { extractFields, validateFields } from './domain.ts';
 import type { Config, Transaction } from './domain.ts';
 import type { Store } from './store.ts';
-const execute = promisify(execFile);
+const executeNative = promisify(execFile);
+async function execute(
+  command: string,
+  args: string[],
+  options: { timeout: number; maxBuffer: number; windowsHide: boolean },
+) {
+  if (process.platform === 'linux' && process.env.PORTAL_ISOLATED_OCR === '1') {
+    return executeNative(
+      'prlimit',
+      ['--as=536870912', '--cpu=45', '--nofile=128', '--', command, ...args],
+      options,
+    );
+  }
+  return executeNative(command, args, options);
+}
 export async function extractLocal(
   data: Buffer,
   mime: string,
 ): Promise<string> {
+  if (process.env.PORTAL_OCR_URL) {
+    const response = await fetch(`${process.env.PORTAL_OCR_URL}/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': mime },
+      body: new Uint8Array(data),
+      signal: AbortSignal.timeout(120000),
+    });
+    if (!response.ok) {
+      throw new Error(
+        'Lokale Texterkennung ist ausgelastet oder fehlgeschlagen; später erneut prüfen',
+      );
+    }
+    const result = (await response.json()) as { text?: unknown };
+    if (typeof result.text !== 'string' || result.text.length > 100000) {
+      throw new Error('Ungültige Texterkennung');
+    }
+    return result.text;
+  }
   const directory = await mkdtemp(join(tmpdir(), 'ag-ocr-'));
   const source = join(
     directory,

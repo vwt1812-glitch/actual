@@ -1,0 +1,7 @@
+{
+  "host": "smtp.example.org",
+  "port": 465,
+  "user": "portal@example.org",
+  "from": "portal@example.org",
+  "passwordFile": "/run/portal-secrets/smtp-password"
+}

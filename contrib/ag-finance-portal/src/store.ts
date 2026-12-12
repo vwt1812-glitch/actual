@@ -1,10 +1,4 @@
-import {
-  createHash,
-  randomBytes,
-  randomUUID,
-  scryptSync,
-  timingSafeEqual,
-} from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -28,6 +22,8 @@ import type {
 } from './domain.ts';
 import { virtualLedger } from './ledger.ts';
 import type { Repayment } from './ledger.ts';
+import { passwordHash, verifyPassword } from './passwords.ts';
+export { passwordHash } from './passwords.ts';
 
 export type Document = {
   id: string;
@@ -44,20 +40,6 @@ export type Document = {
   published: string | null;
 };
 type Row = Record<string, unknown>;
-export function passwordHash(password: string): string {
-  if (password.length < 14 || password.length > 256) {
-    throw new Error('Passwort benötigt 14 bis 256 Zeichen');
-  }
-  const salt = randomBytes(16).toString('hex');
-  return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
-}
-function verifyPassword(password: string, hash: string): boolean {
-  const [salt, key] = hash.split(':');
-  return timingSafeEqual(
-    scryptSync(password, salt, 64),
-    Buffer.from(key, 'hex'),
-  );
-}
 export function mimeOf(data: Buffer): string {
   if (data.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
   if (
@@ -144,6 +126,7 @@ export function createStore(
       name: String(row.name),
       role: row.role === 'admin' ? 'admin' : 'member',
       defaultFund: String(row.fund),
+      mustChangePassword: !!row.must_change_password,
     };
   }
   function users(): User[] {
@@ -166,7 +149,9 @@ export function createStore(
     }
     const hash = passwordHash(password);
     return atomic(() => {
-      if (users().length >= 5) throw new Error('Maximal fünf aktive Konten');
+      if (users().length >= 20) {
+        throw new Error('Maximal zwanzig aktive Konten');
+      }
       const id = randomUUID();
       db.prepare(
         'INSERT INTO users(id,name,role,fund,password) VALUES(?,?,?,?,?)',
@@ -182,7 +167,8 @@ export function createStore(
     // Perform the same expensive operation when the account is unknown.
     const valid = row
       ? verifyPassword(password, String(row.password))
-      : (scryptSync(password, 'unknown-account', 64), false);
+      : (verifyPassword(password, `s2:unknown-account:${'0'.repeat(128)}`),
+        false);
     if (!row || !valid) return null;
     const token = randomBytes(32).toString('hex');
     db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());

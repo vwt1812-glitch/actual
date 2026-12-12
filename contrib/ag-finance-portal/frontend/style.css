@@ -736,3 +736,21 @@ summary {
     padding: 8px 16px;
   }
 }
+.password-form {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+}
+.password-form button {
+  justify-self: start;
+}
+.account-name {
+  background: transparent;
+  color: var(--text);
+  border-color: transparent;
+  text-decoration: underline;
+  padding: 6px;
+}
+.login > button {
+  margin-top: 16px;
+}

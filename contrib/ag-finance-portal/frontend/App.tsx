@@ -14,6 +14,7 @@ import { CostNote, CostOptions } from './CostOptions.tsx';
 import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
 import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
+import { PasswordRecovery, PasswordSettings } from './PasswordSettings.tsx';
 import { Receipt } from './Receipt.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
@@ -40,6 +41,15 @@ export function App() {
   const [receiptFilter, setReceiptFilter] = useState('all');
   const [transactionQuery, setTransactionQuery] = useState('');
   const [transactionFilter, setTransactionFilter] = useState('all');
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [recovery, setRecovery] = useState(() => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get(
+      'reset',
+    );
+    if (token) window.history.replaceState(null, '', '/');
+    return token || '';
+  });
+  const [forgot, setForgot] = useState(false);
   async function refresh() {
     const next = await api<State>('state');
     setState(next);
@@ -57,7 +67,7 @@ export function App() {
     void refresh().catch(() => undefined);
   }, []);
   useEffect(() => {
-    if (!state?.documents.some(doc => doc.state === 'pending')) return;
+    if (!state?.documents?.some(doc => doc.state === 'pending')) return;
     const timer = setInterval(() => {
       if (!busy) void refresh().catch(() => undefined);
     }, 3000);
@@ -80,6 +90,7 @@ export function App() {
         setTag('');
         setKind('group');
         setAll(false);
+        setAccountOpen(false);
         setReceiptQuery('');
         setReceiptFilter('all');
         setTransactionQuery('');
@@ -143,6 +154,43 @@ export function App() {
       if (!failedFiles.length) setFileInputKey(key => key + 1);
     });
   }
+  function passwordChanged() {
+    setState(null);
+    setPage('inbox');
+    setAccountOpen(false);
+    setSelected([]);
+    setFund('');
+    setResponsible('');
+    setTag('');
+    setReceiptQuery('');
+    setReceiptFilter('all');
+    setTransactionQuery('');
+    setTransactionFilter('all');
+    setUploadFiles([]);
+    setNotice('Passwort geändert. Bitte erneut anmelden.');
+  }
+  if (recovery || forgot) {
+    return (
+      <PasswordRecovery
+        token={recovery}
+        onBack={() => {
+          setRecovery('');
+          setForgot(false);
+          setState(null);
+          setFund('');
+          setResponsible('');
+          setTag('');
+          setSelected([]);
+          setUploadFiles([]);
+          setReceiptQuery('');
+          setReceiptFilter('all');
+          setTransactionQuery('');
+          setTransactionFilter('all');
+          setAccountOpen(false);
+        }}
+      />
+    );
+  }
   if (!state) {
     return (
       <main className="login">
@@ -170,7 +218,42 @@ export function App() {
             <Trans>Anmelden</Trans>
           </button>
         </form>
+        <button className="quiet" onClick={() => setForgot(true)}>
+          <Trans>Passwort vergessen?</Trans>
+        </button>
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
         {error && <p role="alert">{error}</p>}
+      </main>
+    );
+  }
+  if (state.user.mustChangePassword) {
+    return (
+      <main className="login">
+        <h1>
+          <Trans>Persönliches Passwort festlegen</Trans>
+        </h1>
+        <p>
+          <Trans>
+            Bitte ersetze dein Startpasswort, bevor du auf Finanzdaten
+            zugreifst.
+          </Trans>
+        </p>
+        <PasswordSettings onChanged={passwordChanged} />
+        <button
+          className="quiet"
+          onClick={() =>
+            void run(async () => {
+              await api('logout', {});
+              passwordChanged();
+            }, false)
+          }
+        >
+          <Trans>Abmelden</Trans>
+        </button>
       </main>
     );
   }
@@ -185,26 +268,28 @@ export function App() {
       ).includes(normalize(receiptQuery))
     );
   });
-  const visibleTransactions = state.transactions.filter(transaction => {
-    const receipts = state.links
-      .filter(link => link.transactionId === transaction.id)
-      .map(
-        link =>
-          state.documents.find(doc => doc.id === link.document)?.name || '',
-      )
-      .join(' ');
-    return (
-      (transactionFilter === 'all' ||
-        (transactionFilter === 'missing'
-          ? state.missing.includes(transaction.id)
-          : transactionFilter === 'expenses'
-            ? transaction.amountCents < 0
-            : transaction.amountCents > 0)) &&
-      normalize(
-        `${transaction.date} ${transaction.payee || ''} ${transaction.notes || ''} ${euro(transaction.amountCents)} ${receipts}`,
-      ).includes(normalize(transactionQuery))
-    );
-  });
+  const visibleTransactions = state.transactions
+    .filter(transaction => {
+      const receipts = state.links
+        .filter(link => link.transactionId === transaction.id)
+        .map(
+          link =>
+            state.documents.find(doc => doc.id === link.document)?.name || '',
+        )
+        .join(' ');
+      return (
+        (transactionFilter === 'all' ||
+          (transactionFilter === 'missing'
+            ? state.missing.includes(transaction.id)
+            : transactionFilter === 'expenses'
+              ? transaction.amountCents < 0
+              : transaction.amountCents > 0)) &&
+        normalize(
+          `${transaction.date} ${transaction.payee || ''} ${transaction.notes || ''} ${euro(transaction.amountCents)} ${receipts}`,
+        ).includes(normalize(transactionQuery))
+      );
+    })
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   async function assign() {
     await run(async () => {
       await api('batch', {
@@ -236,7 +321,13 @@ export function App() {
           </span>
         </a>
         <div>
-          {state.user.name}{' '}
+          <button
+            className="account-name"
+            aria-label={t('Passwort und Konto')}
+            onClick={() => setAccountOpen(value => !value)}
+          >
+            {state.user.name}
+          </button>{' '}
           <button
             className="quiet"
             disabled={busy}
@@ -251,6 +342,7 @@ export function App() {
                 setTag('');
                 setKind('group');
                 setAll(false);
+                setAccountOpen(false);
                 setReceiptQuery('');
                 setReceiptFilter('all');
                 setTransactionQuery('');
@@ -294,6 +386,19 @@ export function App() {
         ))}
       </nav>
       <main>
+        {accountOpen && (
+          <section>
+            <div className="title">
+              <h2>
+                <Trans>Mein Konto</Trans>
+              </h2>
+              <button className="quiet" onClick={() => setAccountOpen(false)}>
+                <Trans>Schließen</Trans>
+              </button>
+            </div>
+            <PasswordSettings onChanged={passwordChanged} />
+          </section>
+        )}
         {state.config.testMode && (
           <p className="test-banner" role="status">
             <Trans>Lokale Testinstanz · keine Bankverbindung</Trans>

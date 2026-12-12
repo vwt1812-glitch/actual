@@ -6,12 +6,15 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 import { allocationPlan } from './allocations.ts';
+import { authentication, clientAddress } from './auth.ts';
+import type { ResetMail } from './auth.ts';
 import { bankFileService } from './bank-file-service.ts';
 import type { Resolution } from './bank-file-service.ts';
 import { bankAmount } from './bank-files.ts';
 import { loadConfig } from './config.ts';
 import { grantCalendarMonth } from './domain.ts';
 import type { Assignment, Config, Fields } from './domain.ts';
+import { resetMailer } from './mail.ts';
 import { receiptPublisher } from './receipt-api.ts';
 import { annualReport, publicBudget, reportArchive } from './reporting.ts';
 import { createStore } from './store.ts';
@@ -25,13 +28,19 @@ export function portalServer(
     origin: string;
     publicDir: string;
     secure: boolean;
+    sendReset?: ResetMail;
+    trustedProxy?: string[];
     runImport?: () => Promise<void>;
     bankFiles?: ReturnType<typeof bankFileService>;
   },
 ) {
   const runImport = options.runImport || actualImporter(store, config),
     publish = receiptPublisher(store, config);
-  const attempts = new Map<string, { count: number; until: number }>();
+  const auth = authentication(store, {
+    origin: options.origin,
+    sendReset: options.sendReset,
+  });
+  const cookieName = options.secure ? '__Host-portal' : 'portal';
   const bankFiles = options.bankFiles || bankFileService(store, config);
   async function body(
     req: IncomingMessage,
@@ -52,10 +61,15 @@ export function portalServer(
     });
     res.end(JSON.stringify(data));
   }
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=()',
+    );
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -68,6 +82,10 @@ export function portalServer(
       const path = url.pathname;
       if (req.method === 'GET' && path === '/health') {
         json(res, { status: 'ok' });
+        return;
+      }
+      if (req.method === 'GET' && path === '/api/auth-options') {
+        json(res, { mailResetEnabled: auth.mailEnabled });
         return;
       }
       if (path === '/api/public/budget' && req.method === 'GET') {
@@ -120,40 +138,67 @@ export function portalServer(
         req.headers.cookie
           ?.split(';')
           .map(s => s.trim())
-          .find(s => s.startsWith('portal='))
-          ?.slice(7) || '';
-      if (path === '/api/login' && req.method === 'POST') {
-        const key = req.socket.remoteAddress || 'local';
-        const now = Date.now();
-        for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
-        const rate = attempts.get(key) || { count: 0, until: now + 15 * 60000 };
-        if (rate.count >= 10 || attempts.size > 10000) {
-          json(
-            res,
-            { error: 'Zu viele Anmeldungen. In 15 Minuten erneut versuchen.' },
-            429,
-          );
-          return;
+          .find(s => s.startsWith(`${cookieName}=`))
+          ?.slice(cookieName.length + 1) || '';
+      if (path === '/api/password-reset/request' && req.method === 'POST') {
+        const input = JSON.parse((await body(req, 4096)).toString());
+        if (typeof input.name !== 'string' || input.name.length > 80) {
+          throw new Error('Anmeldedaten prüfen');
         }
-        rate.count++;
-        attempts.set(key, rate);
+        await auth.requestReset(
+          input.name,
+          clientAddress(req, options.trustedProxy),
+        );
+        await new Promise(resolve => setTimeout(resolve, 200));
+        json(res, {
+          ok: true,
+          message:
+            'Falls das Konto mit einer Mailadresse eingerichtet ist, erhältst du eine Nachricht mit den nächsten Schritten.',
+        });
+        return;
+      }
+      if (path === '/api/password-reset/confirm' && req.method === 'POST') {
+        const input = JSON.parse((await body(req, 4096)).toString());
+        if (
+          typeof input.token !== 'string' ||
+          typeof input.password !== 'string'
+        ) {
+          throw new Error('Passwort-Link prüfen');
+        }
+        await auth.finishReset(
+          input.token,
+          input.password,
+          clientAddress(req, options.trustedProxy),
+        );
+        res.setHeader(
+          'Set-Cookie',
+          `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${options.secure ? '; Secure' : ''}`,
+        );
+        json(res, { ok: true });
+        return;
+      }
+      if (path === '/api/login' && req.method === 'POST') {
         const input = JSON.parse((await body(req, 4096)).toString());
         if (
           typeof input.name !== 'string' ||
+          input.name.length > 80 ||
           typeof input.password !== 'string' ||
           input.password.length > 256
         ) {
           throw new Error('Anmeldedaten prüfen');
         }
-        const session = store.login(input.name, input.password);
+        const session = await auth.login(
+          input.name,
+          input.password,
+          clientAddress(req, options.trustedProxy),
+        );
         if (!session) {
           json(res, { error: 'Anmeldung fehlgeschlagen' }, 401);
           return;
         }
-        attempts.delete(key);
         res.setHeader(
           'Set-Cookie',
-          `portal=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${options.secure ? '; Secure' : ''}`,
+          `${cookieName}=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${options.secure ? '; Secure' : ''}`,
         );
         json(res, { user: store.session(session) });
         return;
@@ -167,13 +212,52 @@ export function portalServer(
         store.logout(token);
         res.setHeader(
           'Set-Cookie',
-          'portal=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0',
+          `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${options.secure ? '; Secure' : ''}`,
         );
         json(res, { ok: true });
         return;
       }
       if (path === '/api/state' && req.method === 'GET') {
+        if (auth.needsPasswordChange(actor.id)) {
+          json(res, { user: { ...actor, mustChangePassword: true } });
+          return;
+        }
         json(res, { ...store.snapshot(), user: actor });
+        return;
+      }
+      if (path === '/api/password/change' && req.method === 'POST') {
+        const input = JSON.parse((await body(req, 4096)).toString());
+        if (
+          typeof input.currentPassword !== 'string' ||
+          input.currentPassword.length > 256 ||
+          typeof input.password !== 'string'
+        ) {
+          throw new Error('Passwort prüfen');
+        }
+        await auth.changePassword(actor, input.currentPassword, input.password);
+        res.setHeader(
+          'Set-Cookie',
+          `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${options.secure ? '; Secure' : ''}`,
+        );
+        json(res, { ok: true });
+        return;
+      }
+      if (path === '/api/account' && req.method === 'GET') {
+        const row = store.db
+          .prepare('SELECT email FROM users WHERE id=?')
+          .get(actor.id);
+        const email = String(row?.email || '');
+        json(res, {
+          name: actor.name,
+          emailHint: email
+            ? `${email.slice(0, 2)}…@${email.split('@')[1]}`
+            : '',
+          mailResetEnabled: auth.mailEnabled && !!email,
+        });
+        return;
+      }
+      if (auth.needsPasswordChange(actor.id)) {
+        json(res, { error: 'Passwort bitte zuerst ändern' }, 403);
         return;
       }
       if (path === '/api/upload' && req.method === 'POST') {
@@ -490,14 +574,27 @@ export function portalServer(
       const message =
         error instanceof Error ? error.message : 'Anfrage fehlgeschlagen';
       const safe =
-        /^(Ungültig|Nur |Datei|Beleg|Konflikt|Zuordnung|Umsatz|Teilbetr|Stapel|CSV|PDF|Import|Anmeld|Konto|Mindestens|Admin|Actual|Übertragung|Verknüpf|Cent|Betrag|Datum|Anfrage|Veröffentlicht|Finanz|Maximal)/.test(
+        /^(Passwort|Ungültig|Nur |Datei|Beleg|Konflikt|Zuordnung|Umsatz|Teilbetr|Stapel|CSV|PDF|Import|Anmeld|Konto|Mindestens|Admin|Actual|Übertragung|Verknüpf|Cent|Betrag|Datum|Anfrage|Veröffentlicht|Finanz|Maximal)/.test(
           message,
         )
           ? message
           : 'Anfrage fehlgeschlagen. Eingaben prüfen oder Administrator informieren.';
-      json(res, { error: safe }, message.startsWith('Konflikt') ? 409 : 400);
+      json(
+        res,
+        { error: safe },
+        message.startsWith('Konflikt')
+          ? 409
+          : /zu oft|ausgelastet/.test(message)
+            ? 429
+            : 400,
+      );
     }
   });
+  server.headersTimeout = 10000;
+  server.requestTimeout = 30000;
+  server.keepAliveTimeout = 5000;
+  server.maxRequestsPerSocket = 100;
+  return server;
 }
 if (
   process.argv[1] &&
@@ -521,6 +618,10 @@ if (
     secure: origin.startsWith('https://'),
     publicDir: resolve(process.env.PORTAL_PUBLIC_DIR || 'dist/public'),
     runImport,
+    sendReset: resetMailer()?.send,
+    trustedProxy: (process.env.PORTAL_TRUSTED_PROXIES || '')
+      .split(',')
+      .filter(Boolean),
   });
   let processing = false;
   const worker = setInterval(() => {

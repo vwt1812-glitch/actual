@@ -629,6 +629,16 @@ try {
   );
   await page.getByRole('button', { name: 'Kontoumsätze', exact: true }).click();
   const combinedRow = page.getByRole('article').filter({ hasText: 'Demo C' });
+  await expect(page.locator('.ledger > article').first()).toContainText(
+    '2026-12-28',
+  );
+  const displayedDates = await page
+    .locator('.ledger > article > div:first-child > p')
+    .allTextContents();
+  const dates = displayedDates.map(
+    text => text.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '',
+  );
+  assert.deepEqual(dates, [...dates].sort().reverse());
   await page
     .getByLabel('Umsätze durchsuchen', { exact: true })
     .fill('Sammelrechnung-1');
@@ -863,6 +873,95 @@ try {
     path: `${out}/mobile-shared-320.png`,
     fullPage: true,
   });
+  assert.deepEqual(errors, []);
+  await page
+    .getByRole('button', { name: 'Passwort und Konto', exact: true })
+    .click();
+  await page
+    .getByRole('heading', { name: 'Mein Konto', exact: true })
+    .waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: `${out}/mobile-account-security.png`,
+    fullPage: true,
+  });
+  await page
+    .getByLabel('Bisheriges Passwort', { exact: true })
+    .fill('wrong-password');
+  await page
+    .getByLabel('Neues Passwort', { exact: true })
+    .fill('next-demo-password-02');
+  await page
+    .getByLabel('Neues Passwort wiederholen', { exact: true })
+    .fill('next-demo-password-02');
+  await page
+    .getByRole('button', { name: 'Passwort sicher ändern', exact: true })
+    .click();
+  await page
+    .getByRole('alert')
+    .filter({ hasText: 'Passwort stimmt nicht' })
+    .waitFor();
+  await page
+    .getByLabel('Bisheriges Passwort', { exact: true })
+    .fill('demo-only-password-2');
+  await page
+    .getByRole('button', { name: 'Passwort sicher ändern', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).waitFor();
+  await page
+    .getByRole('button', { name: 'Passwort vergessen?', exact: true })
+    .click();
+  await page
+    .getByText(
+      'Der Mailversand ist noch nicht eingerichtet. Bitte wende dich für einen neuen Zugang an den Administrator.',
+      { exact: true },
+    )
+    .waitFor();
+  await page
+    .getByRole('button', { name: 'Zur Anmeldung', exact: true })
+    .click();
+  const startId = store.addUser(
+    'Demo Start',
+    'member',
+    'groupD',
+    'start-only-password-example',
+  );
+  store.db
+    .prepare('UPDATE users SET must_change_password=1 WHERE id=?')
+    .run(startId);
+  await page.getByLabel('Benutzername', { exact: true }).fill('Demo Start');
+  await page
+    .getByLabel('Passwort', { exact: true })
+    .fill('start-only-password-example');
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await page
+    .getByRole('heading', {
+      name: 'Persönliches Passwort festlegen',
+      exact: true,
+    })
+    .waitFor();
+  await expect(page.getByRole('navigation', { name: 'Bereiche' })).toHaveCount(
+    0,
+  );
+  await page
+    .getByLabel('Bisheriges Passwort', { exact: true })
+    .fill('start-only-password-example');
+  await page
+    .getByLabel('Neues Passwort', { exact: true })
+    .fill('personal-demo-password-example');
+  await page
+    .getByLabel('Neues Passwort wiederholen', { exact: true })
+    .fill('personal-demo-password-example');
+  await page
+    .getByRole('button', { name: 'Passwort sicher ändern', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).waitFor();
+  assert.equal(
+    store.db
+      .prepare('SELECT must_change_password FROM users WHERE id=?')
+      .get(startId)?.must_change_password,
+    0,
+  );
   assert.deepEqual(errors, []);
   console.log(
     'Browserfluss bestanden: Anmeldung, Upload, Zuordnung, Matching, Jahresprüfung; 390px/1280px.',

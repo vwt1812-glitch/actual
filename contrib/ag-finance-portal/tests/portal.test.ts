@@ -149,10 +149,10 @@ void test('inbox persists originals, rejects unsafe types, and deduplicates cont
     f.cleanup();
   }
 });
-void test('five distinct accounts, role restrictions, expiring sessions and logout', () => {
+void test('six distinct accounts, role restrictions, expiring sessions and logout', () => {
   const f = fixture();
   try {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       f.store.addUser(
         `User ${i}`,
         'member',
@@ -160,9 +160,7 @@ void test('five distinct accounts, role restrictions, expiring sessions and logo
         'simulated-password-003',
       );
     }
-    assert.throws(() =>
-      f.store.addUser('sixth', 'member', 'groupB', 'simulated-password-006'),
-    );
+    assert.equal(f.store.users().length, 6);
     assert.equal(f.store.login('Test Admin', 'wrong'), null);
     const token = f.store.login(
       'Test Admin',
