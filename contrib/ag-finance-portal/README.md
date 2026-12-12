@@ -1,6 +1,6 @@
 # AG-Finanzportal – Entwicklungsstand
 
-Eigenständiges Finanzportal für fünf Mitglieder der Bunten AG mit CSV-Kontobuchhaltung, Originalbelegen und fünf virtuellen Jahreskonten. Actual ist eine optionale Anbindung; für Uploads, Kontostände und Jahresberichte wird keine Actual-Instanz benötigt. Diese Version ist für isolierte Tests vorbereitet und noch nicht produktiv freigegeben.
+Eigenständiges Finanzportal für fünf Mitglieder der Bunten AG mit CSV-Kontobuchhaltung, Originalbelegen und fünf virtuellen Jahreskonten. Actual ist eine optionale Anbindung; für Uploads, Kontostände und Jahresberichte wird keine Actual-Instanz benötigt. Die öffentliche Installation wurde nach ausdrücklicher Freigabe bereitgestellt; sechs getrennte Zugänge umfassen fünf Mitglieder und einen Admin. Betriebsstand und verbleibende Punkte stehen in [DEPLOYMENT.md](DEPLOYMENT.md) und [SECURITY.md](SECURITY.md).
 
 ## Virtuelle Jahreskonten, Pflichtzuordnung und Berichte
 
