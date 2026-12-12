@@ -14,6 +14,8 @@ import { CostNote, CostOptions } from './CostOptions.tsx';
 import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
 import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
+import { retireLegacyWorkers } from './legacy-worker.ts';
+import { OfficeCalendar } from './OfficeCalendar.tsx';
 import { PasswordRecovery, PasswordSettings } from './PasswordSettings.tsx';
 import { Receipt } from './Receipt.tsx';
 import { api, euro } from './shared.ts';
@@ -56,8 +58,8 @@ export function App() {
     setSelected(current =>
       current.filter(
         id =>
-          next.documents.some(doc => doc.id === id) &&
-          !next.links.some(link => link.document === id),
+          next.documents?.some(doc => doc.id === id) &&
+          !next.links?.some(link => link.document === id),
       ),
     );
     setFund(f => f || next.user.defaultFund);
@@ -365,6 +367,7 @@ export function App() {
           ['inbox', 'Belegeingang', 'Belege'],
           ['transactions', 'Kontoumsätze', 'Umsätze'],
           ['accounts', 'Konten', 'Konten'],
+          ['office', 'Bürokalender', 'Büro'],
           ['reports', 'Jahresprüfung', 'Prüfung'],
           ...(state.user.role === 'admin'
             ? [['admin', 'Verwaltung', 'Admin']]
@@ -413,14 +416,18 @@ export function App() {
                   ? t('Kontoumsätze')
                   : page === 'accounts'
                     ? t('Konten')
-                    : page === 'reports'
-                      ? t('Jahresprüfung')
-                      : t('Verwaltung')}
+                    : page === 'office'
+                      ? t('Bürokalender')
+                      : page === 'reports'
+                        ? t('Jahresprüfung')
+                        : t('Verwaltung')}
             </h1>
             <p>
               {page === 'inbox'
                 ? 'Jetzt hochladen, später in Ruhe zuordnen.'
-                : 'Gemeinsame Einsicht für alle fünf Mitglieder.'}
+                : page === 'office'
+                  ? 'Freie Zeiten finden und das gemeinsame Büro reservieren.'
+                  : 'Gemeinsame Einsicht für alle fünf Mitglieder.'}
             </p>
           </div>
           <button
@@ -972,6 +979,9 @@ export function App() {
         {page === 'admin' && state.user.role === 'admin' && (
           <Admin state={state} busy={busy} run={run} />
         )}
+        {page === 'office' && (
+          <OfficeCalendar user={state.user} refreshKey={state} />
+        )}
       </main>
       <footer>
         <Trans>
@@ -983,4 +993,8 @@ export function App() {
 }
 
 const root = document.getElementById('root');
-if (root) createRoot(root).render(<App />);
+if (root) {
+  void retireLegacyWorkers().then(reloading => {
+    if (!reloading) createRoot(root).render(<App />);
+  });
+}

@@ -14,7 +14,9 @@ import { bankAmount } from './bank-files.ts';
 import { loadConfig } from './config.ts';
 import { grantCalendarMonth } from './domain.ts';
 import type { Assignment, Config, Fields } from './domain.ts';
+import { legacyWorkerPaths, retiredWorkerScript } from './legacy-worker.ts';
 import { resetMailer } from './mail.ts';
+import { officeCalendar } from './office-calendar.ts';
 import { receiptPublisher } from './receipt-api.ts';
 import { annualReport, publicBudget, reportArchive } from './reporting.ts';
 import { createStore } from './store.ts';
@@ -42,6 +44,7 @@ export function portalServer(
   });
   const cookieName = options.secure ? '__Host-portal' : 'portal';
   const bankFiles = options.bankFiles || bankFileService(store, config);
+  const office = officeCalendar(store);
   async function body(
     req: IncomingMessage,
     limit = 1024 * 1024,
@@ -80,6 +83,12 @@ export function portalServer(
     try {
       const url = new URL(req.url || '/', options.origin);
       const path = url.pathname;
+      if (req.method === 'GET' && legacyWorkerPaths.includes(path)) {
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.end(retiredWorkerScript);
+        return;
+      }
       if (req.method === 'GET' && path === '/health') {
         json(res, { status: 'ok' });
         return;
@@ -114,6 +123,7 @@ export function portalServer(
         }
         const files: Record<string, [string, string]> = {
           '/': ['index.html', 'text/html; charset=utf-8'],
+          '/account/portal-update': ['index.html', 'text/html; charset=utf-8'],
           '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
           '/style.css': ['style.css', 'text/css; charset=utf-8'],
         };
@@ -258,6 +268,31 @@ export function portalServer(
       }
       if (auth.needsPasswordChange(actor.id)) {
         json(res, { error: 'Passwort bitte zuerst ändern' }, 403);
+        return;
+      }
+      if (path === '/api/office' && req.method === 'GET') {
+        json(res, {
+          bookings: office.list(
+            url.searchParams.get('from') || '',
+            url.searchParams.get('to') || '',
+          ),
+          timeZone: 'Europe/Berlin',
+        });
+        return;
+      }
+      if (path === '/api/office/reserve' && req.method === 'POST') {
+        json(res, {
+          booking: office.reserve(
+            actor,
+            JSON.parse((await body(req, 4096)).toString()),
+          ),
+        });
+        return;
+      }
+      if (path === '/api/office/cancel' && req.method === 'POST') {
+        const input = JSON.parse((await body(req, 4096)).toString());
+        office.cancel(actor, input.id, input.version);
+        json(res, { ok: true });
         return;
       }
       if (path === '/api/upload' && req.method === 'POST') {

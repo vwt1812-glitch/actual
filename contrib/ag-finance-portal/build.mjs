@@ -1,4 +1,5 @@
-import { copyFile, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 
 import { build } from 'esbuild';
@@ -23,5 +24,13 @@ await build({
   format: 'esm',
   minify: true,
 });
-await copyFile('frontend/index.html', join(output, 'public/index.html'));
 await copyFile('frontend/style.css', join(output, 'public/style.css'));
+let html = await readFile('frontend/index.html', 'utf8');
+for (const name of ['app.js', 'style.css']) {
+  const hash = createHash('sha256')
+    .update(await readFile(join(output, 'public', name)))
+    .digest('hex')
+    .slice(0, 16);
+  html = html.replace(`/${name}`, `/${name}?v=${hash}`);
+}
+await writeFile(join(output, 'public/index.html'), html);

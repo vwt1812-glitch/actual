@@ -662,19 +662,19 @@ summary {
     top: 0;
     z-index: 20;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     overflow: visible;
     gap: 2px;
     padding: 6px max(6px, env(safe-area-inset-left));
     box-shadow: 0 2px 6px #17212b0a;
   }
   .app-nav.admin-nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .app-nav button {
     min-width: 0;
     padding: 8px 3px;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     min-height: 44px;
   }
   .nav-full {
@@ -753,4 +753,34 @@ summary {
 }
 .login > button {
   margin-top: 16px;
+}
+.office-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: 24px;
+}
+.office-layout > section { margin: 0; min-width: 0; }
+.office-reserve form { display: grid; gap: 16px; }
+.office-reserve label { display: grid; gap: 8px; }
+.office-reserve input { width: 100%; min-width: 0; }
+.office-time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.office-available { color: var(--success); }
+.office-availability { color: var(--text); }
+.office-reserve form p { margin: 0; }
+.office-conflicts { padding-left: 20px; margin: 0; }
+.office-week-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.office-week-controls button { padding: 8px 10px; font-size: 0.875rem; }
+.office-day { padding: 16px 0; border-top: 1px solid var(--line); }
+.office-day-title { text-align: left; color: var(--text); border-color: transparent; padding: 8px; margin-left: -8px; }
+.office-day-selected .office-day-title { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.office-day p { margin: 8px 0 0; }
+.office-bookings { padding: 0; margin: 8px 0; list-style: none; }
+.office-bookings li { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.office-bookings li:last-child { border-bottom: 0; }
+.office-bookings li > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.office-bookings small { color: var(--muted); }
+.office-bookings button { padding: 8px; font-size: 0.875rem; flex-shrink: 0; }
+@media (max-width: 850px) {
+  .office-layout { grid-template-columns: minmax(0, 1fr); }
 }

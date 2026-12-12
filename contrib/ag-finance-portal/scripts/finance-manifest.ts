@@ -13,6 +13,7 @@ if (
 }
 const db = new DatabaseSync(process.env.PORTAL_DB, { readOnly: true });
 const excluded = new Set([
+  'office_reservations',
   'users',
   'sessions',
   'audit',

@@ -27,3 +27,9 @@ Stand: 12.12.2026. Dies ist eine Prüfung des Anwendungscodes und der eingericht
 - Ein Portalprozess, regelmäßige Sicherheitsupdates, freie Speicherkapazität und Kontrolle fehlgeschlagener Sicherungen bleiben erforderlich. Kein automatischer Produktivimport und keine Bankautorisierung wurden durchgeführt. Actual samt vorhandenen Daten und ursprünglichem Tunnel bleibt erhalten.
 
 Orientierung: [OWASP Passwortwiederherstellung](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html), [OWASP Authentifizierung](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html), [Nodemailer SMTP](https://nodemailer.com/smtp).
+
+## Kalender und Übergang alter Chrome-Installationen
+
+Die Erweiterung vom 13.12.2026 verwendet eine zusätzliche Tabelle `office_reservations` mit Fremdschlüssel zum bestehenden Benutzer, Versionsnummer, einmaligem Anfrageschlüssel und Stornierungskennzeichen. Neue APIs erfordern dieselbe Anmeldung, den abgeschlossenen Passwortwechsel und bei Änderungen dieselbe Herkunftsprüfung wie Finanz-APIs. Nur angemeldete Konten sehen Buchungsinhalt und Besitzer. Keine Kalenderdaten werden über die öffentliche Finanzzusammenfassung ausgeliefert.
+
+Der Finanzdaten-Prüfstand schließt die separate Kalendertabelle ausdrücklich aus, damit neue Bürobuchungen keinen vermeintlichen Finanzdatenkonflikt erzeugen. Datenbanksicherungen enthalten weiterhin alle Tabellen einschließlich Kalender und Auditlog. Die Ablösung alter Actual-Worker entfernt nur deren Registrierung auf dieser Portal-Domain, nicht gespeicherte Budgets oder Browserdaten. Der Chrome-Test prüft den Erhalt beider Speichertypen.
