@@ -4,9 +4,9 @@
 
 Nach ausdrücklicher Freigabe am 12.12.2026 wurde `https://budget.rpiblog.de` auf das eigenständige AG-Portal umgeschaltet. Actual, Receipt-API, dessen Daten und Reporting-Verzeichnis wurden nicht verändert. Das Portal verwendet die übernommene lokale Finanzdatenbank; direkte Bank- und Actual-Schreibzugriffe bleiben deaktiviert. Umsätze erscheinen nach Buchungsdatum absteigend, unabhängig vom Zeitpunkt ihres Imports.
 
-Auf dem Pi liegt die Installation unter `/home/lukas/ag-finance-portal`. `current` verweist auf `releases/20261204-security-1`, gemeinsame Daten liegen in `shared/data`, private Konfiguration in `shared/config.json`. Laufzeit-Secrets liegen ausschließlich in `shared/mail`; administrative Schlüssel und Startzugänge in `shared/ops-secrets` werden nicht in den Portalcontainer eingebunden. `.env`, Datenbanken, echte Kontenlisten und Startpasswörter gehören niemals in Git.
+Auf dem Pi liegt die Installation unter `/home/lukas/ag-finance-portal`. `current` verweist seit dem Kalenderupdate vom 13.12.2026 auf `releases/20261213-office-1`, gemeinsame Daten liegen in `shared/data`, private Konfiguration in `shared/config.json`. Laufzeit-Secrets liegen ausschließlich in `shared/mail`; administrative Schlüssel und Startzugänge in `shared/ops-secrets` werden nicht in den Portalcontainer eingebunden. `.env`, Datenbanken, echte Kontenlisten und Startpasswörter gehören niemals in Git.
 
-Getestetes ARM64-Abbild: `ag-finance-portal:20261204-security-3`, SHA256 `72521bd1651647dbe62208d0470a2f042d4fa7307e39ad77713e6f54602861b8`. Ein Quellcode-Update benötigt einen neuen Build und erneute Freigabe der Betriebsprüfung; ein Git-Push ändert keinen laufenden Container.
+Aktives, getestetes ARM64-Abbild: `ag-finance-portal:20261213-office-1`, SHA256 `a8776aa32747bfec4fbeb4cf59078183375e766159db4563c9beb7a35bb68906`. Die vorherige Portalversion `ag-finance-portal:20261204-security-3` bleibt für eine Rückkehr erhalten. Ein Quellcode-Update benötigt einen neuen Build und erneute Freigabe der Betriebsprüfung; ein Git-Push ändert keinen laufenden Container.
 
 ## Konten und Passwörter
 
@@ -35,3 +35,11 @@ Der Portalport ist ausschließlich `127.0.0.1:5010`; der Dienst `ag-finance-port
 Vorherige Domainkonfiguration auf dem HTTPS-Server: `/root/ag-finance-portal-backups/nginx-budget-before-20261212.conf`. Für eine freigegebene Rückkehr diese Datei über `/etc/nginx/sites-available/budget.rpiblog.de` wiederherstellen, `nginx -t` prüfen und nginx neu laden. Das führt zur ursprünglichen Actual-Route zurück; Portaldateien und Buchungen bleiben erhalten. Andere Domains und bestehende Actual-Container werden dafür nicht geändert.
 
 Betriebliche Grenzen und Prüfresultate stehen in [SECURITY.md](SECURITY.md).
+
+## Kalenderupdate vom 13.12.2026
+
+Vor dem Update wurde eine verschlüsselte Sicherung lokal und extern erstellt. Danach Finanzdaten, Verknüpfungen, bestätigter Eröffnungssaldo und Originaldateien per Prüfsummenstand vor/nach der Umstellung verglichen: unverändert. Konten und Passwörter wurden nicht neu eingerichtet. Alle 73 Tests bestanden im endgültigen ARM64-Abbild. Der Testcontainer braucht neben `/tmp` einen getrennten beschreibbaren temporären Ordner `/app/test-results` für synthetische Berichtsdateien; keine Produktivpfade einbinden. Runtime-Programmdateien werden im Dockerfile ausdrücklich dem unprivilegierten Benutzer zugewiesen, damit auch restriktiv entpackte Quellarchive funktionieren.
+
+Das Update wurde erst nach erfolgreicher Startprüfung aktiv gesetzt. Die Prüfung wartet begrenzt auch bei während des Containerstarts zurückgesetzten Verbindungen; bei einem echten Startfehler wird die vorherige Version wieder gestartet. Die vorherige Compose-Umgebung liegt privat in `shared/runtime-before-office.env`, das vorige Versionsverzeichnis und dessen Abbild bleiben erhalten. Für eine freigegebene Rückkehr die vorherige Umgebung verwenden, Compose gegen das vorige Verzeichnis starten und erst nach erfolgreicher Prüfung `current` zurücksetzen. Die additive Kalendertabelle bleibt dabei erhalten, auch wenn die alte Oberfläche sie nicht anzeigt; niemals für eine Rückkehr Finanzdaten zurückkopieren.
+
+Öffentlich geprüft: aktuelle Versionshashes von JavaScript/CSS, HTTPS-Weiterleitung und Schutzheader, Aktualisierungspfad `/account/portal-update`, Ablösungsskript unter `/sw.js` und 401 ohne Sitzung für die Kalender-API. Native OCR gegen den privaten Dienst sowie Sicherung nach dem Update erfolgreich. Vorhandenes Actual bleibt gesund.
