@@ -157,9 +157,173 @@ export function OfficeCalendar({
   const days = Array.from({ length: 7 }, (_, index) =>
     shiftOfficeDay(week, index),
   );
+  const entries = bookings.filter(booking => booking.day === day);
+  const free = officeFreeTimes(entries);
   return (
     <div className="office-calendar">
+      <section className="office-overview" aria-label={t('Wochenübersicht')}>
+        <div className="office-overview-heading">
+          <div>
+            <h2>
+              {dateLabel(week)}–{dateLabel(days[6])}
+            </h2>
+            <p>
+              <Trans>Tag auswählen und freie Zeiten sehen.</Trans>
+            </p>
+          </div>
+          <button
+            className="quiet"
+            disabled={loading || busy}
+            onClick={() => setRevision(value => value + 1)}
+          >
+            <Trans>Kalender aktualisieren</Trans>
+          </button>
+        </div>
+        <div className="office-week-controls">
+          <button
+            className="quiet"
+            disabled={busy || week <= '2000-01-08'}
+            onClick={() => setDay(shiftOfficeDay(day, -7))}
+          >
+            <Trans>Vorige Woche</Trans>
+          </button>
+          <button
+            className="quiet"
+            disabled={busy}
+            onClick={() => setDay(officeDate())}
+          >
+            <Trans>Heute</Trans>
+          </button>
+          <button
+            className="quiet"
+            disabled={busy || week >= '2099-12-20'}
+            onClick={() => setDay(shiftOfficeDay(day, 7))}
+          >
+            <Trans>Nächste Woche</Trans>
+          </button>
+        </div>
+        <div
+          className="office-week-strip"
+          role="group"
+          aria-label={t('Wochentag auswählen')}
+        >
+          {days.map(date => {
+            const count = bookings.filter(
+              booking => booking.day === date,
+            ).length;
+            return (
+              <button
+                key={date}
+                className={`office-date-button${date === officeDate() ? ' office-is-today' : ''}`}
+                aria-pressed={date === day}
+                aria-label={dateLabel(date, true)}
+                onClick={() => {
+                  setDay(date);
+                  setMessage('');
+                }}
+              >
+                <span className="office-weekday">
+                  {new Intl.DateTimeFormat('de-DE', {
+                    timeZone: 'UTC',
+                    weekday: 'short',
+                  }).format(new Date(`${date}T12:00:00Z`))}
+                </span>
+                <strong>{date.slice(8)}</strong>
+                <small>
+                  {loadedWeek !== week
+                    ? '…'
+                    : count
+                      ? `${count} ${t('belegt')}`
+                      : t('frei')}
+                </small>
+              </button>
+            );
+          })}
+        </div>
+      </section>
       <div className="office-layout">
+        <section
+          className="office-week"
+          aria-labelledby="office-week-title"
+          aria-busy={loading}
+        >
+          <h2 id="office-week-title">{dateLabel(day, true)}</h2>
+          <p className="office-day-caption">
+            <Trans>Belegung und freie Zeiten</Trans>
+          </p>
+          {loadedWeek !== week ? (
+            <p role="status">
+              <Trans>
+                Kalender wird geladen. Bei einem Fehler bitte aktualisieren.
+              </Trans>
+            </p>
+          ) : (
+            <>
+              {!entries.length ? (
+                <div className="office-empty-day">
+                  <strong>
+                    <Trans>Ganztägig frei</Trans>
+                  </strong>
+                  <p>
+                    <Trans>
+                      Für diesen Tag gibt es noch keine Reservierung. Wähle
+                      deine gewünschte Zeit im Reservierungsformular.
+                    </Trans>
+                  </p>
+                </div>
+              ) : (
+                <ul className="office-bookings">
+                  {entries.map(booking => (
+                    <li key={booking.id}>
+                      <div>
+                        <strong>
+                          {booking.start}–{booking.end}
+                        </strong>
+                        <span>{booking.title}</span>
+                        <small>
+                          {booking.ownerName}
+                          {booking.owner === user.id
+                            ? ` · ${t('Deine Reservierung')}`
+                            : ''}
+                        </small>
+                      </div>
+                      {(booking.owner === user.id || user.role === 'admin') && (
+                        <button
+                          className="quiet"
+                          disabled={busy}
+                          onClick={() => void cancel(booking)}
+                          aria-label={`${t('Reservierung stornieren')}: ${booking.title}`}
+                        >
+                          <Trans>Stornieren</Trans>
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {entries.length > 0 && (
+                <div className="office-free-windows">
+                  <h3>
+                    <Trans>Freie Zeitfenster</Trans>
+                  </h3>
+                  <div>
+                    {free.map(time => (
+                      <span key={time.start}>
+                        {time.start}–{time.end}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <p className="office-refresh-note">
+                <Trans>
+                  Die Ansicht aktualisiert sich automatisch. Alle Zeiten gelten
+                  für Deutschland.
+                </Trans>
+              </p>
+            </>
+          )}
+        </section>
         <section
           className="office-reserve"
           aria-labelledby="office-reserve-title"
@@ -266,122 +430,6 @@ export function OfficeCalendar({
             <p className="error" role="alert">
               {error}
             </p>
-          )}
-        </section>
-        <section
-          className="office-week"
-          aria-labelledby="office-week-title"
-          aria-busy={loading}
-        >
-          <h2 id="office-week-title">
-            <Trans>Belegung und freie Zeiten</Trans>
-          </h2>
-          <div className="office-week-controls">
-            <button
-              className="quiet"
-              disabled={busy || week <= '2000-01-08'}
-              onClick={() => setDay(shiftOfficeDay(day, -7))}
-            >
-              <Trans>Vorige Woche</Trans>
-            </button>
-            <button
-              className="quiet"
-              disabled={busy}
-              onClick={() => setDay(officeDate())}
-            >
-              <Trans>Heute</Trans>
-            </button>
-            <button
-              className="quiet"
-              disabled={busy || week >= '2099-12-20'}
-              onClick={() => setDay(shiftOfficeDay(day, 7))}
-            >
-              <Trans>Nächste Woche</Trans>
-            </button>
-            <button
-              className="quiet"
-              disabled={loading || busy}
-              onClick={() => setRevision(value => value + 1)}
-            >
-              <Trans>Kalender aktualisieren</Trans>
-            </button>
-          </div>
-          <p>
-            {dateLabel(week)}–{dateLabel(days[6])} ·{' '}
-            <Trans>Die Ansicht aktualisiert sich automatisch.</Trans>
-          </p>
-          {loadedWeek !== week ? (
-            <p role="status">
-              <Trans>
-                Kalender wird geladen. Bei einem Fehler bitte aktualisieren.
-              </Trans>
-            </p>
-          ) : (
-            days.map(date => {
-              const entries = bookings.filter(booking => booking.day === date);
-              const free = officeFreeTimes(entries);
-              return (
-                <div
-                  key={date}
-                  className={`office-day${date === day ? ' office-day-selected' : ''}`}
-                >
-                  <button
-                    className="quiet office-day-title"
-                    aria-pressed={date === day}
-                    onClick={() => {
-                      setDay(date);
-                      setMessage('');
-                    }}
-                  >
-                    {dateLabel(date, true)}
-                    {date === officeDate() ? ` · ${t('Heute')}` : ''}
-                  </button>
-                  {!entries.length ? (
-                    <p className="office-available">
-                      <Trans>Ganztägig frei</Trans>
-                    </p>
-                  ) : (
-                    <>
-                      <ul className="office-bookings">
-                        {entries.map(booking => (
-                          <li key={booking.id}>
-                            <div>
-                              <strong>
-                                {booking.start}–{booking.end}
-                              </strong>
-                              <span>{booking.title}</span>
-                              <small>
-                                {booking.ownerName}
-                                {booking.owner === user.id
-                                  ? ` · ${t('Deine Reservierung')}`
-                                  : ''}
-                              </small>
-                            </div>
-                            {(booking.owner === user.id ||
-                              user.role === 'admin') && (
-                              <button
-                                className="quiet"
-                                disabled={busy}
-                                onClick={() => void cancel(booking)}
-                                aria-label={`${t('Reservierung stornieren')}: ${booking.title}`}
-                              >
-                                <Trans>Stornieren</Trans>
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="office-available">
-                        <Trans>Frei:</Trans>{' '}
-                        {free
-                          .map(time => `${time.start}–${time.end}`)
-                          .join(', ') || t('Keine freie Zeit')}
-                      </p>
-                    </>
-                  )}
-                </div>
-              );
-            })
           )}
         </section>
       </div>

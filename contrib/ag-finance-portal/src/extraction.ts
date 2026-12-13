@@ -111,6 +111,22 @@ export function invoiceFields(text: string): Fields {
     }
   }
   if (!payee) {
+    // Repeated personal-name/brand letterheads are also suppliers, even when
+    // no legal-form suffix or explicit seller label is printed.
+    for (const line of lines.slice(0, 8)) {
+      const header = line.trim();
+      if (
+        /^[\p{L}][\p{L}.'’-]*(?:\s+[\p{L}][\p{L}.'’-]*){1,3}\s*\|\s*[\p{L}][\p{L}\d .'’&/-]{1,80}$/u.test(
+          header,
+        ) &&
+        lines.filter(row => row.includes(header)).length >= 2
+      ) {
+        payee = header;
+        break;
+      }
+    }
+  }
+  if (!payee) {
     // Supplier letterheads often have no explicit "Seller" label. Restrict this
     // fallback to the header, never the recipient address or the bank footer.
     for (const line of lines.slice(0, 8)) {

@@ -200,3 +200,13 @@ Die Verfügbarkeit aktualisiert sich alle 30 Sekunden, beim erneuten Aktivieren 
 Eine noch registrierte alte Actual-Offline-App kann die neue Portaloberfläche überdecken. Das Portal liefert deshalb unter den früheren Worker-Adressen `/sw.js` und `/service-worker.js` ein Ablöseskript. Es entfernt ausschließlich die Registrierung und lädt die Portaloberfläche. IndexedDB, localStorage und CacheStorage werden nicht gelöscht. Beim direkten Aufruf des Portals werden bekannte rootweite Actual-Worker ebenfalls abgemeldet. CSS und JavaScript erhalten zusätzlich einen Versionshash in ihrer URL; Serverantworten bleiben `no-store`.
 
 Falls Chrome weiterhin die alte Oberfläche zeigt, `https://budget.rpiblog.de/account/portal-update` öffnen. Der Pfad unter `/account/` ist in der tatsächlich installierten bisherigen Actual-Version von der Offline-Navigationsantwort ausgenommen; der neuere `reload-from-server`-Parameter war dort noch nicht vorhanden. Danach gegebenenfalls einmal neu laden. Nicht pauschal „Website-Daten löschen“ verwenden, wenn noch lokale Actual-Budgets gespeichert sind.
+
+## Reihenfolge der Kontoumsätze
+
+Kontoumsätze stehen nach Buchungstag absteigend. Innerhalb eines Buchungstags wird bei Sparkassen-Kartenzahlungen ein eindeutig im Verwendungszweck genanntes `DATUM … UHR` berücksichtigt, einschließlich Sekunden, falls vorhanden. Das ist die Zahlungszeit; sie ersetzt nicht das Buchungsdatum. Bei zeitversetzt gebuchten Zahlungen bleibt auch das Datum dieser Zahlungszeit für die Reihenfolge innerhalb des Buchungstags erhalten. Ohne eindeutige oder gültige Zeitangabe bleibt die Reihenfolge stabil hinter den zeitlich bekannten Umsätzen desselben Tages. Es wird keine Uhrzeit erfunden. Die Anzeige nutzt vorhandene Texte auch bei bereits importierten Buchungen; erneuter Upload ist nicht erforderlich. Beträge, Kontostände und Importschlüssel werden dafür nicht geändert.
+
+## Kompakte Kalenderansicht und klare Rechnungszuordnung
+
+Der Bürokalender zeigt alle sieben Tage in einer kompakten Leiste mit Anzahl vorhandener Reservierungen. Ein ausgewählter Tag zeigt seine Buchungen und freien Zeitfenster; daneben, auf dem Handy darunter, steht das Reservierungsformular. Die Berechtigungen und serverseitige Überschneidungsprüfung bleiben gleich.
+
+Bereits verknüpfte Rechnungen zeigen den gespeicherten Verknüpfungsbetrag und das Buchungsdatum direkt bei Kategorie und Budget. Wiederholt im Dokument vorkommende Briefköpfe im Format „Vorname Nachname | Marke“ werden als Aussteller erkannt, auch ohne GmbH-Zusatz oder Verkäuferbeschriftung. Ein einmaliger oder mehrdeutiger Name wird nicht ungeprüft übernommen. Bereits gespeicherte Zuordnungen werden durch diese verbesserte Erkennung nicht automatisch ersetzt.

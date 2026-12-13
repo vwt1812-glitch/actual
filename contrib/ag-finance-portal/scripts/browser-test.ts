@@ -48,7 +48,10 @@ const server = portalServer(store, config, {
 });
 server.listen(5011, '127.0.0.1');
 await once(server, 'listening');
-const browser = await chromium.launch({ channel: 'msedge', headless: true });
+const browser = await chromium.launch({
+  channel: process.env.PORTAL_BROWSER_CHANNEL || 'msedge',
+  headless: true,
+});
 const out = process.env.PORTAL_PROOF_DIR || 'test-results';
 mkdirSync(out, { recursive: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });

@@ -6,6 +6,7 @@ import { Trans } from 'react-i18next';
 
 import { normalize } from '../src/domain.ts';
 import type { Assignment } from '../src/domain.ts';
+import { newestTransactionsFirst } from '../src/transaction-order.ts';
 
 import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
@@ -291,7 +292,7 @@ export function App() {
         ).includes(normalize(transactionQuery))
       );
     })
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    .sort(newestTransactionsFirst);
   async function assign() {
     await run(async () => {
       await api('batch', {

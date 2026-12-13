@@ -15,6 +15,34 @@ const config = JSON.parse(readFileSync('config.example.json', 'utf8'));
 const store = createStore(join(directory, 'office.sqlite'), config);
 store.addUser('Example Admin', 'admin', 'agGeneral', 'example-admin-password');
 store.addUser('Example Member', 'member', 'groupD', 'example-member-password');
+store.importTransactions('sort-ui', [
+  {
+    id: 'z-early',
+    payee: 'Frühe Zahlung',
+    date: '2026-12-03',
+    amountCents: -100,
+    notes: 'DATUM 02.12.2026, 08.00 UHR',
+  },
+  {
+    id: 'a-late',
+    payee: 'Späte Zahlung',
+    date: '2026-12-03',
+    amountCents: -100,
+    notes: 'DATUM 02.12.2026, 22.22 UHR',
+  },
+  {
+    id: 'unknown',
+    payee: 'Ohne Uhrzeit',
+    date: '2026-12-03',
+    amountCents: -100,
+  },
+  {
+    id: 'newest-day',
+    payee: 'Neuester Buchungstag',
+    date: '2026-12-04',
+    amountCents: -100,
+  },
+]);
 const oldWorker = `self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', event => { if(event.request.mode === 'navigate' && !new URL(event.request.url).pathname.startsWith('/account/')) event.respondWith(Promise.resolve(new Response('<title>Legacy Actual</title><p>Old offline UI</p>', {headers:{'Content-Type':'text/html'}}))); });`;
@@ -148,6 +176,15 @@ try {
     .getByLabel('Passwort', { exact: true })
     .fill('example-admin-password');
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await page.getByRole('button', { name: 'Kontoumsätze', exact: true }).click();
+  await expect(
+    page.locator('.ledger > article > div:first-child > strong'),
+  ).toHaveText([
+    'Neuester Buchungstag',
+    'Späte Zahlung',
+    'Frühe Zahlung',
+    'Ohne Uhrzeit',
+  ]);
   await page.getByRole('button', { name: 'Bürokalender', exact: true }).click();
   await page.getByLabel('Tag', { exact: true }).fill('2090-05-15');
   await page.getByLabel('Von', { exact: true }).fill('10:00');

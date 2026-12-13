@@ -99,6 +99,22 @@ export function Receipt({
       {d.assignment && (
         <p className="receipt-budget">
           {budgetName} · {category?.label}
+          {ownLinks.length > 0 && (
+            <>
+              <br />
+              <Trans>Mit Zahlung verknüpft:</Trans>{' '}
+              {euro(ownLinks.reduce((sum, link) => sum + link.amount, 0))} ·{' '}
+              {ownLinks
+                .map(
+                  link =>
+                    state.transactions.find(
+                      transaction => transaction.id === link.transactionId,
+                    )?.date,
+                )
+                .filter(Boolean)
+                .join(', ')}
+            </>
+          )}
         </p>
       )}
       {d.error && <p role="status">{d.error}</p>}
