@@ -13,6 +13,15 @@ export type Fields = {
   date?: string;
   invoice?: string;
   iban?: string;
+  invoiceItems?: InvoiceItem[];
+};
+export type InvoiceItem = {
+  invoice: string;
+  amountCents?: number;
+  date?: string;
+  payee?: string;
+  iban?: string;
+  pages: number[];
 };
 export type Transaction = Fields & {
   id: string;
@@ -252,19 +261,31 @@ export function candidates(fields: Fields, transactions: Transaction[]) {
     .map(t => {
       let score = 45;
       const reasons = ['Centbetrag'];
-      const samePayee =
-        !!fields.payee &&
-        (normalize(fields.payee) === normalize(t.payee) ||
-          recipientWords(fields.payee).some(word =>
-            recipientWords(`${t.payee || ''} ${t.notes || ''}`).includes(word),
-          ));
+      const samePayee = [
+        fields.payee,
+        ...(fields.invoiceItems || []).map(item => item.payee),
+      ]
+        .filter(Boolean)
+        .some(
+          payee =>
+            normalize(payee) === normalize(t.payee) ||
+            recipientWords(payee!).some(word =>
+              recipientWords(`${t.payee || ''} ${t.notes || ''}`).includes(
+                word,
+              ),
+            ),
+        );
       if (samePayee) {
         score += 20;
         reasons.push('Empfänger');
       }
-      const days = fields.date
-        ? Math.abs(Date.parse(t.date) - Date.parse(fields.date)) / 86400000
-        : Infinity;
+      const days = Math.min(
+        ...[fields.date, ...(fields.invoiceItems || []).map(item => item.date)]
+          .filter(Boolean)
+          .map(
+            date => Math.abs(Date.parse(t.date) - Date.parse(date!)) / 86400000,
+          ),
+      );
       if (days <= 7) {
         score += 10;
         reasons.push('Datum');
@@ -272,16 +293,26 @@ export function candidates(fields: Fields, transactions: Transaction[]) {
         score += 5;
         reasons.push('Datum innerhalb eines Monats');
       }
-      const invoice =
-        !!fields.invoice &&
-        normalize(fields.invoice).length >= 4 &&
-        normalize(t.notes).includes(normalize(fields.invoice));
+      const invoice = [
+        fields.invoice,
+        ...(fields.invoiceItems || []).map(item => item.invoice),
+      ]
+        .filter(Boolean)
+        .some(
+          reference =>
+            normalize(reference).length >= 4 &&
+            normalize(t.notes).includes(normalize(reference)),
+        );
       if (invoice) {
         score += 20;
         reasons.push('Rechnungsnummer');
       }
-      const iban =
-        !!fields.iban && normalize(fields.iban) === normalize(t.iban);
+      const iban = [
+        fields.iban,
+        ...(fields.invoiceItems || []).map(item => item.iban),
+      ]
+        .filter(Boolean)
+        .some(value => normalize(value) === normalize(t.iban));
       if (iban) {
         score += 15;
         reasons.push('IBAN');
@@ -417,6 +448,59 @@ export function validateFields(input: Fields): Fields {
       new Date(result.date).toISOString().slice(0, 10) !== result.date)
   ) {
     throw new Error('Datum prüfen');
+  }
+  if (input.invoiceItems !== undefined) {
+    if (
+      !Array.isArray(input.invoiceItems) ||
+      input.invoiceItems.length < 2 ||
+      input.invoiceItems.length > 20
+    ) {
+      throw new Error('Beleg: Anzahl der enthaltenen Rechnungen prüfen');
+    }
+    result.invoiceItems = input.invoiceItems.map(item => {
+      if (
+        !item ||
+        typeof item.invoice !== 'string' ||
+        !item.invoice.trim() ||
+        !Array.isArray(item.pages) ||
+        !item.pages.length ||
+        item.pages.length > 20 ||
+        item.pages.some(
+          page => !Number.isSafeInteger(page) || page < 1 || page > 20,
+        ) ||
+        new Set(item.pages).size !== item.pages.length
+      ) {
+        throw new Error('Beleg: Rechnungsnummer und Seiten prüfen');
+      }
+      const fields = validateFields({
+        invoice: item.invoice,
+        amountCents: item.amountCents,
+        date: item.date,
+        payee: item.payee,
+        iban: item.iban,
+      });
+      return { ...fields, invoice: item.invoice, pages: [...item.pages] };
+    });
+    const pages = result.invoiceItems.flatMap(item => item.pages);
+    if (new Set(pages).size !== pages.length) {
+      throw new Error(
+        'Beleg: Eine Seite darf nicht mehreren Rechnungen zugeordnet sein',
+      );
+    }
+    if (result.invoiceItems.every(item => item.amountCents !== undefined)) {
+      const total = cents(
+        result.invoiceItems.reduce((sum, item) => sum + item.amountCents!, 0),
+      );
+      if (result.amountCents !== total) {
+        throw new Error(
+          'Betrag: Gesamtsumme muss den enthaltenen Rechnungen entsprechen',
+        );
+      }
+    } else if (result.amountCents !== undefined) {
+      throw new Error(
+        'Betrag: Erst alle enthaltenen Rechnungsbeträge ergänzen',
+      );
+    }
   }
   return result;
 }

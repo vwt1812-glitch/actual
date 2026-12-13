@@ -820,3 +820,14 @@ summary {
   .office-date-button small { font-size: 0.65rem; }
   .office-weekday { font-size: 0.75rem; }
 }
+.invoice-items { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; margin-block: 16px; }
+.invoice-items h3 { margin-top: 0; font-size: 1rem; }
+.invoice-items ol { padding-left: 20px; margin-bottom: 12px; }
+.invoice-items li { padding: 8px 0; display: flex; justify-content: space-between; gap: 16px; }
+.invoice-items li > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.invoice-items small { color: var(--muted); }
+.invoice-items li > strong { flex-shrink: 0; }
+.invoice-items label { max-width: 140px; flex-shrink: 0; }
+.invoice-items input { width: 100%; }
+.invoice-total { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+@media (max-width: 480px) { .invoice-items li { flex-wrap: wrap; gap: 8px; } }

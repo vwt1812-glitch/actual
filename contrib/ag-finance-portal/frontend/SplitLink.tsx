@@ -18,7 +18,14 @@ export function SplitLink({
   busy: boolean;
   run: (work: () => Promise<unknown>) => Promise<void>;
 }) {
-  const [parts, setParts] = useState([{ transactionId: '', amount: 0 }]);
+  const [parts, setParts] = useState(() =>
+    d.fields.invoiceItems
+      ? d.fields.invoiceItems.map(item => ({
+          transactionId: '',
+          amount: item.amountCents || 0,
+        }))
+      : [{ transactionId: '', amount: 0 }],
+  );
   return (
     <details>
       <summary>
@@ -35,6 +42,9 @@ export function SplitLink({
         <div className="formgrid" key={i}>
           <label>
             <Trans>Teilumsatz</Trans>
+            {d.fields.invoiceItems?.[i]?.invoice && (
+              <small>{d.fields.invoiceItems[i].invoice}</small>
+            )}
             <select
               disabled={!editable}
               value={p.transactionId}

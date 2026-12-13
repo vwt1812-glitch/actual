@@ -7,6 +7,7 @@ import type { Document } from '../src/store.ts';
 
 import { DocumentCorrections } from './DocumentCorrections.tsx';
 import { t } from './i18n.ts';
+import { InvoiceItems } from './InvoiceItems.tsx';
 import { ReceiptAssignment } from './ReceiptAssignment.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
@@ -96,6 +97,7 @@ export function Receipt({
         </span>
         {d.fields.date && <span>{d.fields.date}</span>}
       </p>
+      <InvoiceItems fields={d.fields} />
       {d.assignment && (
         <p className="receipt-budget">
           {budgetName} · {category?.label}
@@ -153,15 +155,21 @@ export function Receipt({
             <Trans>Rechnung erneut automatisch auslesen</Trans>
           </button>
         )}
+        {fields.invoiceItems && editable && (
+          <InvoiceItems
+            fields={fields}
+            onChange={!busy ? setFields : undefined}
+          />
+        )}
         <div className="formgrid">
           <label>
             <Trans>Betrag in Cent</Trans>
             <input
               type="number"
               min="0"
+              disabled={!editable || !!fields.invoiceItems}
               step="1"
               value={fields.amountCents ?? ''}
-              disabled={!editable}
               onChange={e =>
                 setFields({
                   ...fields,

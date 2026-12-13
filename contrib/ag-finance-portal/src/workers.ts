@@ -95,7 +95,7 @@ export async function extractLocal(
           ).stdout,
         );
       }
-      return results.join('\n');
+      return results.join('\f');
     }
     return (
       await execute('tesseract', [source, 'stdout', '-l', 'deu+eng'], options)
@@ -107,15 +107,18 @@ export async function extractLocal(
 export async function processOne(store: Store, extract = extractLocal) {
   const document = store.claimJob();
   if (!document) return false;
+  let text = '';
   try {
-    const text = await extract(store.blob(document.id), document.mime);
+    text = await extract(store.blob(document.id), document.mime);
     store.finishJob(document.id, text, validateFields(extractFields(text)));
-  } catch {
+  } catch (error) {
     store.finishJob(
       document.id,
-      '',
+      text,
       {},
-      'Lokale Texterkennung fehlgeschlagen. Werkzeuge und Datei prüfen; Felder können manuell erfasst werden.',
+      error instanceof Error && error.message.startsWith('Beleg:')
+        ? error.message
+        : 'Lokale Texterkennung fehlgeschlagen. Werkzeuge und Datei prüfen; Felder können manuell erfasst werden.',
     );
   }
   return true;

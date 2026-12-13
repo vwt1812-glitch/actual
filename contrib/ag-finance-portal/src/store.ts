@@ -321,6 +321,11 @@ export function createStore(
           throw new Error('Veröffentlichte Zuordnung in Actual korrigieren');
         }
         const fields = item.fields ? validateFields(item.fields) : old.fields;
+        if (old.fields.invoiceItems && item.fields && !fields.invoiceItems) {
+          throw new Error(
+            'Beleg: Enthaltene Rechnungen dürfen beim Bearbeiten nicht verloren gehen',
+          );
+        }
         if (
           item.fields &&
           db

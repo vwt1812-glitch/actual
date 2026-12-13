@@ -1,6 +1,6 @@
-import type { Fields } from './domain.ts';
+import type { Fields, InvoiceItem } from './domain.ts';
 
-export function invoiceFields(text: string): Fields {
+function singleInvoiceFields(text: string): Fields {
   const money = (value: string) => {
     const decimal = Math.max(value.lastIndexOf(','), value.lastIndexOf('.'));
     return (
@@ -154,5 +154,82 @@ export function invoiceFields(text: string): Fields {
     ...(invoice ? { invoice } : {}),
     ...(iban ? { iban } : {}),
     ...(payee ? { payee } : {}),
+  };
+}
+
+export function invoiceFields(text: string): Fields {
+  const pages = text.split('\f');
+  if (pages.length <= 1) return singleInvoiceFields(text);
+  const groups: {
+    invoice: string;
+    payee?: string;
+    texts: string[];
+    pages: number[];
+  }[] = [];
+  let current: (typeof groups)[number] | undefined;
+  for (const [index, page] of pages.entries()) {
+    if (!page.trim()) continue;
+    const fields = singleInvoiceFields(page);
+    const ids = new Set(
+      [
+        ...page.matchAll(
+          /(?:Rechnungsnummer|Rechnung(?:s?-?Nr\.?)|Invoice\s*(?:number|no\.?|#))\s*[:#]?\s*([\w/-]+)/gi,
+        ),
+      ].map(match => match[1].toUpperCase()),
+    );
+    if (ids.size > 1) {
+      throw new Error(
+        'Beleg: Mehrere Rechnungen auf derselben Seite bitte getrennt hochladen',
+      );
+    }
+    if (!fields.invoice) {
+      if (current) {
+        current.texts.push(page);
+        current.pages.push(index + 1);
+      }
+      continue;
+    }
+    const key = fields.invoice.toUpperCase();
+    const candidates = groups.filter(
+      group =>
+        group.invoice.toUpperCase() === key &&
+        (!fields.payee || !group.payee || fields.payee === group.payee),
+    );
+    if (candidates.length > 1) {
+      throw new Error('Beleg: Rechnungsseiten nicht eindeutig zuordenbar');
+    }
+    current = candidates[0];
+    if (!current) {
+      current = {
+        invoice: fields.invoice,
+        payee: fields.payee,
+        texts: [],
+        pages: [],
+      };
+      groups.push(current);
+    }
+    current.texts.push(page);
+    current.pages.push(index + 1);
+  }
+  if (groups.length < 2) return singleInvoiceFields(text);
+  const invoiceItems: InvoiceItem[] = groups.map(group => ({
+    ...singleInvoiceFields(group.texts.join('\n')),
+    invoice: group.invoice,
+    pages: group.pages,
+  }));
+  const amountCents = invoiceItems.every(item => item.amountCents !== undefined)
+    ? invoiceItems.reduce((sum, item) => sum + item.amountCents!, 0)
+    : undefined;
+  const dates = new Set(invoiceItems.map(item => item.date));
+  const payees = new Set(invoiceItems.map(item => item.payee));
+  return {
+    ...(amountCents !== undefined ? { amountCents } : {}),
+    ...(dates.size === 1 && invoiceItems[0].date
+      ? { date: invoiceItems[0].date }
+      : {}),
+    ...(payees.size === 1 && invoiceItems[0].payee
+      ? { payee: invoiceItems[0].payee }
+      : {}),
+    invoiceItems,
   };
 }

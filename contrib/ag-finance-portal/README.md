@@ -210,3 +210,13 @@ Kontoumsätze stehen nach Buchungstag absteigend. Innerhalb eines Buchungstags w
 Der Bürokalender zeigt alle sieben Tage in einer kompakten Leiste mit Anzahl vorhandener Reservierungen. Ein ausgewählter Tag zeigt seine Buchungen und freien Zeitfenster; daneben, auf dem Handy darunter, steht das Reservierungsformular. Die Berechtigungen und serverseitige Überschneidungsprüfung bleiben gleich.
 
 Bereits verknüpfte Rechnungen zeigen den gespeicherten Verknüpfungsbetrag und das Buchungsdatum direkt bei Kategorie und Budget. Wiederholt im Dokument vorkommende Briefköpfe im Format „Vorname Nachname | Marke“ werden als Aussteller erkannt, auch ohne GmbH-Zusatz oder Verkäuferbeschriftung. Ein einmaliger oder mehrdeutiger Name wird nicht ungeprüft übernommen. Bereits gespeicherte Zuordnungen werden durch diese verbesserte Erkennung nicht automatisch ersetzt.
+
+## Mehrere Rechnungen in einer PDF
+
+Die Auswertung berücksichtigt PDF-Seitengrenzen und Rechnungsnummern. Fortsetzungsseiten mit derselben Rechnungsnummer gehören zur vorhandenen Rechnung. Unterschiedliche Rechnungen werden als Einzelpositionen mit Nummer, Aussteller, Seiten, Datum und Betrag gespeichert; ihre Beträge ergeben die Gesamtsumme des Belegs. Derselbe Rechnungsbetrag auf zwei verschiedenen Rechnungen wird zweimal gezählt, dieselbe Rechnung auf mehreren Seiten dagegen nur einmal. Die Originaldatei bleibt unverändert erhalten.
+
+Die Übersicht zeigt jede enthaltene Rechnung und die gemeinsame Summe. Unter „Rechnungsdaten und Kontozuordnung“ lassen sich einzelne Beträge prüfen und korrigieren; die Gesamtsumme wird daraus berechnet. Fehlt ein Einzelbetrag, wird keine unvollständige Teilsumme als Gesamtsumme verwendet. Kategorie und Budget gelten für die gesamte PDF. Für unterschiedliche Zuordnungen die Rechnungen getrennt hochladen.
+
+Eine gemeinsame Abbuchung kann mit der Gesamtsumme verknüpft werden. Für getrennte Abbuchungen sind unter „Teilzahlungen / Sammelerstattung aufteilen“ die Einzelbeträge bereits vorbereitet; tatsächliche Umsätze auswählen und ausdrücklich bestätigen. Zahlungsbeträge dürfen zusammen weder den Beleg noch die Bankumsätze übersteigen. Upload-Duplikatschutz und versionsgesicherte Bearbeitung gelten weiterhin. Bestehende veröffentlichte oder verknüpfte Belege werden nicht automatisch neu ausgelesen.
+
+Der Jahresbericht enthält die Einzelrechnungsnummern und Beträge mit Seitenbezug und das vollständige Original. Mehrere Rechnungen auf derselben PDF-Seite oder nicht eindeutig zuordenbare Seiten werden zur manuellen Prüfung zurückgewiesen, soweit die Mehrdeutigkeit aus den Rechnungskennungen erkennbar ist. Eine vollständig automatische Erkennung beliebiger Rechnungslayouts ist nicht gewährleistet.

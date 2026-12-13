@@ -311,7 +311,7 @@ export function parseSparkassePDF(text: string): BankFile {
       currency: 'EUR',
     });
   }
-  for (const raw of text.split(/\r?\n/)) {
+  for (const raw of text.split(/\r?\n|\f/)) {
     const line = raw.trim();
     if (
       !line ||
