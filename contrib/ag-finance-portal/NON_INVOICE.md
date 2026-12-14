@@ -14,7 +14,7 @@ Eine pauschale Beleg- oder Förderfreiheit ist nicht belegt. Empfänger, Tätigk
 
 Quelle: [Nürnberg, ZD/117/2020, Sachverhalt vom 26.11.2020, Seite 3](https://online-service2.nuernberg.de/buergerinfo/getfile.asp?id=858709&type=do).
 
-Deshalb gibt das Portal solche Zahlungen nicht automatisch als förderfähig frei. Ratsmitglieder können die neue Aufwandsentschädigungsoption nicht verwenden. Bei anderen Empfängern ist eine konkrete Vertrags-/Beschlussreferenz und ein monatlicher Abrechnungs- oder Tätigkeitsvermerk erforderlich; die Zulässigkeit bleibt offen. Eine steuerliche Pauschale allein würde die kommunale Förderfähigkeit nicht belegen.
+Deshalb gibt das Portal solche Zahlungen nicht automatisch als förderfähig frei. Für den Aufwandsentschädigungsweg muss ausdrücklich erklärt werden, dass die empfangende Person kein Stadtratsmitglied ist. Eine fehlende oder gegenteilige Angabe wird abgewiesen; die Erklärung selbst wird nicht automatisch verifiziert. Bei anderen Empfängern ist eine konkrete Vertrags-/Beschlussreferenz und ein monatlicher Abrechnungs- oder Tätigkeitsvermerk erforderlich; die Zulässigkeit bleibt offen. Eine steuerliche Pauschale allein würde die kommunale Förderfähigkeit nicht belegen.
 
 ## Bedienung
 

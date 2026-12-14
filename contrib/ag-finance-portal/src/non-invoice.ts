@@ -70,7 +70,11 @@ export function expenseRegister(
       typeof value !== 'string' ||
       value.trim().length < min ||
       value.length > max ||
-      [...value].some(character => character.charCodeAt(0) < 32)
+      [...value].some(
+        character =>
+          character.charCodeAt(0) < 32 &&
+          !['\n', '\r', '\t'].includes(character),
+      )
     ) {
       throw new Error(
         'Zuordnung: Vertragsreferenz, Zeitraum und Nachweisvermerk vollständig ausfüllen',

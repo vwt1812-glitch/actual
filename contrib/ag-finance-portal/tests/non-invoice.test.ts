@@ -56,7 +56,7 @@ function fixture() {
     basisId: basis.id,
     period: '2026-12',
     costTag: 'mw-personal',
-    evidence: 'SIM-PAYROLL-PRIVATE / December payroll kept externally',
+    evidence: 'SIM-PAYROLL-PRIVATE\nDecember payroll kept externally',
     unchanged: true,
   };
   return {
