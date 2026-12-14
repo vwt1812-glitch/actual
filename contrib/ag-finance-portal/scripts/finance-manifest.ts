@@ -53,6 +53,16 @@ manifest.bankOpening = {
     .update(String(balance?.value || ''))
     .digest('hex'),
 };
+// These status rows contain financial allocations, not operational metadata.
+for (const prefix of ['direct-expense', 'expense-basis']) {
+  const rows = db
+    .prepare('SELECT key,value FROM status WHERE key LIKE ? ORDER BY key')
+    .all(`${prefix}:%`);
+  manifest[prefix] = {
+    count: rows.length,
+    hash: createHash('sha256').update(JSON.stringify(rows)).digest('hex'),
+  };
+}
 db.close();
 if (action === 'write') {
   writeFileSync(filename, JSON.stringify(manifest), {

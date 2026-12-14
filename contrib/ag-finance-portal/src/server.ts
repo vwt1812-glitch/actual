@@ -282,6 +282,34 @@ export function portalServer(
         });
         return;
       }
+      if (path === '/api/expense-bases' && req.method === 'POST') {
+        json(
+          res,
+          store.addExpenseBasis(
+            actor,
+            JSON.parse((await body(req, 4096)).toString()),
+          ),
+        );
+        return;
+      }
+      if (path === '/api/direct-expenses' && req.method === 'POST') {
+        json(
+          res,
+          store.assignDirectExpense(
+            actor,
+            JSON.parse((await body(req, 4096)).toString()),
+          ),
+        );
+        return;
+      }
+      if (path === '/api/direct-expenses/remove' && req.method === 'POST') {
+        store.removeDirectExpense(
+          actor,
+          JSON.parse((await body(req, 4096)).toString()),
+        );
+        json(res, { ok: true });
+        return;
+      }
       if (path === '/api/office/reserve' && req.method === 'POST') {
         json(res, {
           booking: office.reserve(

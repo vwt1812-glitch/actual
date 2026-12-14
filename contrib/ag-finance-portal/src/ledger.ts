@@ -1,5 +1,6 @@
 import { grantCalendarMonth, splitShared } from './domain.ts';
 import type { Config, Transaction } from './domain.ts';
+import type { DirectExpense } from './non-invoice.ts';
 import type { Document } from './store.ts';
 
 export type Repayment = {
@@ -9,6 +10,7 @@ export type Repayment = {
   amountCents: number;
 };
 export type LedgerInput = {
+  directExpenses?: DirectExpense[];
   documents: Document[];
   transactions: Transaction[];
   links: { document: string; transactionId: string; amount: number }[];
@@ -24,7 +26,7 @@ export type LedgerInput = {
   repayments: Repayment[];
 };
 export type AccountEntry = {
-  type: 'expense' | 'reservation' | 'bank-fee' | 'repayment';
+  type: 'expense' | 'reservation' | 'bank-fee' | 'repayment' | 'direct-expense';
   date: string;
   amountCents: number;
   documentIds: string[];
@@ -217,6 +219,22 @@ export function virtualLedger(
       shared: false,
     });
   }
+  const directExpenses = input.directExpenses || [];
+  for (const expense of directExpenses) {
+    if (!expense.date.startsWith(`${year}-`)) continue;
+    addPaid(expense.fund, expense.amountCents, expense.costTag, 'review');
+    byFund.get(expense.fund)!.entries.push({
+      type: 'direct-expense',
+      date: expense.date,
+      amountCents: expense.amountCents,
+      transactionId: expense.transactionId,
+      documentIds: [],
+      costTag: expense.costTag,
+      payee: expense.payee,
+      notes: `${expense.basis.label} · ${expense.period} · Nachweisprüfung offen`,
+      shared: false,
+    });
+  }
   for (const repayment of input.repayments) {
     if (repayment.year === year) {
       byFund.get(repayment.fund)!.repaidCents += repayment.amountCents;
@@ -263,6 +281,9 @@ export function virtualLedger(
         link => link.transactionId === transaction.id,
       );
       const coveredCents = links.reduce((sum, link) => sum + link.amount, 0);
+      const directCents =
+        directExpenses.find(row => row.transactionId === transaction.id)
+          ?.amountCents || 0;
       const repaymentCents = input.repayments
         .filter(row => row.transactionId === transaction.id)
         .reduce((sum, row) => sum + row.amountCents, 0);
@@ -270,12 +291,19 @@ export function virtualLedger(
         transactionId: transaction.id,
         amountCents: -transaction.amountCents,
         coveredCents,
+        directCents,
+        evidenceReviewRequired: directCents > 0,
         remainingCents:
-          -transaction.amountCents - coveredCents - repaymentCents,
+          -transaction.amountCents -
+          coveredCents -
+          repaymentCents -
+          directCents,
         documentCount: links.length,
         isRepayment: !!repaymentCents,
         isBankFee: feeIds.has(transaction.id),
-        complete: coveredCents + repaymentCents === -transaction.amountCents,
+        complete:
+          coveredCents + repaymentCents + directCents ===
+          -transaction.amountCents,
       };
     });
   const unassignedOutgoingCents = reconciliation
@@ -310,7 +338,8 @@ export function virtualLedger(
       unassignedOutgoingCents ||
       unassignedIncomeCents ||
       blockedDocuments.length ||
-      missingAssignments.length
+      missingAssignments.length ||
+      reconciliation.some(row => row.evidenceReviewRequired)
     ),
     repaymentIsProvisional: true as const,
   };

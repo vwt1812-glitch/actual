@@ -220,3 +220,7 @@ Die Übersicht zeigt jede enthaltene Rechnung und die gemeinsame Summe. Unter �
 Eine gemeinsame Abbuchung kann mit der Gesamtsumme verknüpft werden. Für getrennte Abbuchungen sind unter „Teilzahlungen / Sammelerstattung aufteilen“ die Einzelbeträge bereits vorbereitet; tatsächliche Umsätze auswählen und ausdrücklich bestätigen. Zahlungsbeträge dürfen zusammen weder den Beleg noch die Bankumsätze übersteigen. Upload-Duplikatschutz und versionsgesicherte Bearbeitung gelten weiterhin. Bestehende veröffentlichte oder verknüpfte Belege werden nicht automatisch neu ausgelesen.
 
 Der Jahresbericht enthält die Einzelrechnungsnummern und Beträge mit Seitenbezug und das vollständige Original. Mehrere Rechnungen auf derselben PDF-Seite oder nicht eindeutig zuordenbare Seiten werden zur manuellen Prüfung zurückgewiesen, soweit die Mehrdeutigkeit aus den Rechnungskennungen erkennbar ist. Eine vollständig automatische Erkennung beliebiger Rechnungslayouts ist nicht gewährleistet.
+
+## Personalzahlungen und Aufwandsentschädigungen
+
+Unter **Kontoumsätze → Ohne neue Rechnung zuordnen** lassen sich tatsächliche Auszahlungen einer Gruppierung mit wiederverwendbarer Vertrags-/Beschlussreferenz und monatlichem Nachweisvermerk zuordnen. Es werden keine Ersatzrechnungen erstellt. Die Förderprüfung bleibt offen; Details zu Voraussetzungen, Grenzen und den geprüften Quellen stehen in [NON_INVOICE.md](NON_INVOICE.md).

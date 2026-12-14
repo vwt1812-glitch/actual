@@ -12,6 +12,7 @@ import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
 import { BatchPayment } from './BatchPayment.tsx';
 import { CostNote, CostOptions } from './CostOptions.tsx';
+import { DirectExpense } from './DirectExpense.tsx';
 import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
 import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
@@ -905,24 +906,41 @@ export function App() {
                         {transaction.notes}
                       </p>
                       <small>
-                        {transaction.amountCents >= 0
-                          ? t('Einnahme')
-                          : state.missing.includes(transaction.id)
-                            ? t('Beleg fehlt')
-                            : t('Beleg verknüpft')}
+                        {state.directExpenses.some(
+                          row => row.transactionId === transaction.id,
+                        )
+                          ? t(
+                              'Ohne Rechnung zugeordnet · Nachweisprüfung offen',
+                            )
+                          : transaction.amountCents >= 0
+                            ? t('Einnahme')
+                            : state.missing.includes(transaction.id)
+                              ? t('Beleg fehlt')
+                              : t('Beleg verknüpft')}
                       </small>
                     </div>
                     <strong className="amount">
                       {euro(transaction.amountCents)}
                     </strong>
                     {transaction.amountCents < 0 && (
-                      <TransactionReceipts
+                      <DirectExpense
                         state={state}
                         transaction={transaction}
                         run={run}
                         busy={busy}
                       />
                     )}
+                    {transaction.amountCents < 0 &&
+                      !state.directExpenses.some(
+                        row => row.transactionId === transaction.id,
+                      ) && (
+                        <TransactionReceipts
+                          state={state}
+                          transaction={transaction}
+                          run={run}
+                          busy={busy}
+                        />
+                      )}
                   </article>
                 ))
               ) : (

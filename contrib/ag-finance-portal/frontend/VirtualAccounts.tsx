@@ -112,6 +112,10 @@ export function VirtualAccounts({ state }: { state: State }) {
                       <strong>
                         {entry.type === 'reservation' ? (
                           <Trans>Reserviert</Trans>
+                        ) : entry.type === 'direct-expense' ? (
+                          <Trans>
+                            Bezahlt ohne Rechnung · Nachweisprüfung offen
+                          </Trans>
                         ) : entry.type === 'bank-fee' ? (
                           <Trans>Kontoführungsgebühr</Trans>
                         ) : entry.type === 'repayment' ? (

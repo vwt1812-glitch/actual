@@ -63,9 +63,9 @@ export function YearReport() {
           </dl>
           <p>
             <Trans>
-              Enthält zugeordnete Beleganteile und Bankgebühren aus AG
-              Allgemein. Noch nicht zugeordnete andere Ausgaben fehlen in dieser
-              Budgetaufteilung.
+              Enthält zugeordnete Beleganteile, Zahlungen ohne Rechnung mit
+              externen Nachweisen und Bankgebühren aus AG Allgemein. Noch nicht
+              zugeordnete andere Ausgaben fehlen in dieser Budgetaufteilung.
             </Trans>
           </p>
           <dl className="funds">

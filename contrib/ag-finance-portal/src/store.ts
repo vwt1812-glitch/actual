@@ -22,6 +22,7 @@ import type {
 } from './domain.ts';
 import { validateBudgetYear, virtualLedger } from './ledger.ts';
 import type { Repayment } from './ledger.ts';
+import { expenseRegister } from './non-invoice.ts';
 import { passwordHash, verifyPassword } from './passwords.ts';
 export { passwordHash } from './passwords.ts';
 
@@ -430,6 +431,7 @@ export function createStore(
     }
     return atomic(() => {
       for (const t of rows) {
+        expenses.protect(t);
         const grant = db
           .prepare('SELECT period FROM grant_payments WHERE transaction_id=?')
           .get(t.id);
@@ -608,7 +610,8 @@ export function createStore(
           !t ||
           t.amountCents >= 0 ||
           used + part.amount > -t.amountCents ||
-          repayments().some(row => row.transactionId === part.transactionId)
+          repayments().some(row => row.transactionId === part.transactionId) ||
+          expenses.get(part.transactionId)
         ) {
           throw new Error('Umsatzbetrag ist bereits belegt oder passt nicht');
         }
@@ -691,7 +694,9 @@ export function createStore(
   function snapshot() {
     const docs = documents(),
       txs = transactions(),
-      allLinks = links();
+      allLinks = links(),
+      directExpenses = expenses.list(),
+      directIds = new Set(directExpenses.map(row => row.transactionId));
     return {
       documents: docs.map(d => ({
         ...d,
@@ -700,6 +705,7 @@ export function createStore(
           d.fields,
           txs.filter(
             t =>
+              !directIds.has(t.id) &&
               allLinks
                 .filter(l => l.transactionId === t.id && l.document !== d.id)
                 .reduce((s, l) => s + l.amount, 0) < -t.amountCents,
@@ -708,11 +714,13 @@ export function createStore(
       })),
       trash: db
         .prepare(
-          'SELECT d.*,t.at AS deletedAt FROM documents d JOIN document_trash t ON t.document=d.id ORDER BY t.at DESC',
+          'SELECT d.id,d.owner,d.name,d.mime,d.hash,d.fields,d.assignment,d.version,d.state,d.error,d.text,d.published,t.at AS deletedAt FROM documents d JOIN document_trash t ON t.document=d.id ORDER BY t.at DESC',
         )
         .all()
         .map(row => ({ ...document(row), deletedAt: String(row.deletedAt) })),
       transactions: txs,
+      directExpenses,
+      expenseBases: expenses.bases(),
       links: allLinks,
       users: users(),
       config: {
@@ -737,6 +745,7 @@ export function createStore(
         .filter(
           t =>
             t.amountCents < 0 &&
+            !directIds.has(t.id) &&
             !repayments().some(row => row.transactionId === t.id) &&
             allLinks
               .filter(l => l.transactionId === t.id)
@@ -747,6 +756,9 @@ export function createStore(
   }
   function report(year: number) {
     const data = snapshot();
+    const directById = new Map(
+      data.directExpenses.map(row => [row.transactionId, row]),
+    );
     return data.transactions
       .filter(t => t.date.startsWith(`${year}-`))
       .map(t => {
@@ -761,14 +773,17 @@ export function createStore(
         return {
           transaction: t,
           bankFee: fee,
+          directExpense: directById.get(t.id) || null,
           repayments: refund,
           missingReceipt:
             !refund.length &&
+            !directById.has(t.id) &&
             t.amountCents < 0 &&
             coveredCents < -t.amountCents,
           missingAssignment:
             t.amountCents < 0 &&
             !refund.length &&
+            !directById.has(t.id) &&
             !fee &&
             (docs.length === 0 || docs.some(d => !d.assignment)),
           documents: docs.map(d => {
@@ -859,6 +874,12 @@ export function createStore(
         totals.set(
           row.bankFee.fund,
           (totals.get(row.bankFee.fund) || 0) - row.transaction.amountCents,
+        );
+      } else if (row.directExpense) {
+        totals.set(
+          row.directExpense.fund,
+          (totals.get(row.directExpense.fund) || 0) +
+            row.directExpense.amountCents,
         );
       } else {
         for (const document of row.documents) {
@@ -993,7 +1014,10 @@ export function createStore(
         transaction.amountCents < 0 &&
         config.bankFees
       ) {
-        if (repayments().some(row => row.transactionId === transactionId)) {
+        if (
+          expenses.get(transactionId) ||
+          repayments().some(row => row.transactionId === transactionId)
+        ) {
           throw new Error('Zuordnung: Umsatz ist bereits eine Rückzahlung');
         }
         db.prepare(
@@ -1006,6 +1030,7 @@ export function createStore(
     });
   }
   function moveFinancialRules(previousId: string, nextId: string) {
+    expenses.move(previousId, nextId);
     for (const table of ['grant_payments', 'fee_overrides', 'repayments']) {
       const previous = db
         .prepare(`SELECT * FROM ${table} WHERE transaction_id=?`)
@@ -1109,6 +1134,7 @@ export function createStore(
         periods: finance.periods,
         fees: finance.fees,
         repayments: repayments(),
+        directExpenses: expenses.list(),
       },
       year,
       options.now?.() || new Date(),
@@ -1302,6 +1328,7 @@ export function createStore(
         throw new Error('Konflikt: Umsatz neu laden');
       }
       if (
+        expenses.get(transactionId) ||
         links().some(link => link.transactionId === transactionId) ||
         repayments().some(row => row.transactionId === transactionId) ||
         feeAllocation(transaction)
@@ -1342,8 +1369,25 @@ export function createStore(
       audit(actor.id, 'year.repayment', transactionId, { year, parts });
     });
   }
+  const expenses = expenseRegister(
+    {
+      db,
+      atomic,
+      audit,
+      transactions,
+      links,
+      repayments,
+      isFee: transaction => !!feeAllocation(transaction),
+    },
+    config,
+  );
   return {
     db,
+    expenseBases: expenses.bases,
+    directExpenses: expenses.list,
+    addExpenseBasis: expenses.addBasis,
+    assignDirectExpense: expenses.assign,
+    removeDirectExpense: expenses.remove,
     atomic,
     audit,
     users,

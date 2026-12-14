@@ -85,6 +85,10 @@ void test('metadata, public budgets and reports never materialize original BLOBs
       assert.throws(() => cached(year), /Finanzjahr/);
       assert.equal(reads, 0);
     }
+    f.store.correctDocuments(f.store.users()[0], 'delete', [
+      { id: f.document, version: f.store.get(f.document).version },
+    ]);
+    assert.equal(f.store.snapshot().trash.length, 1);
     f.store.db.prepare = prepare;
     assert.deepEqual(f.store.blob(f.document), f.original);
   } finally {
