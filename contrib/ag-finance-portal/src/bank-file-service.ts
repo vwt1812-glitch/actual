@@ -59,7 +59,9 @@ export function bankFileService(
   }
   function batch(id: string): Batch {
     const row = store.db
-      .prepare('SELECT * FROM bank_file_batches WHERE id=?')
+      .prepare(
+        'SELECT id,filename,hash,data,state,version,result FROM bank_file_batches WHERE id=?',
+      )
       .get(id);
     if (!row) throw new Error('Import nicht gefunden');
     return {

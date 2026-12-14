@@ -1,4 +1,5 @@
 import type { Config } from './domain.ts';
+import { validateBudgetYear } from './ledger.ts';
 import type { Store } from './store.ts';
 
 const html = (value: unknown) =>
@@ -39,7 +40,7 @@ export function annualReport(store: Store, config: Config, year: number) {
       .map(transaction => transaction.id),
   );
   const documents = store
-    .documents()
+    .documents(false)
     .filter(
       doc =>
         (doc.assignment?.budgetYear ??
@@ -211,6 +212,7 @@ export function* reportArchive(
   yield end;
 }
 export function publicBudget(store: Store, config: Config, year: number) {
+  validateBudgetYear(year);
   if (!config.publicSummary) throw new Error('Nur nach Freigabe verfügbar');
   const account = store
     .accounts(year)

@@ -20,7 +20,7 @@ import type {
   Transaction,
   User,
 } from './domain.ts';
-import { virtualLedger } from './ledger.ts';
+import { validateBudgetYear, virtualLedger } from './ledger.ts';
 import type { Repayment } from './ledger.ts';
 import { passwordHash, verifyPassword } from './passwords.ts';
 export { passwordHash } from './passwords.ts';
@@ -211,14 +211,18 @@ export function createStore(
     ) {
       throw new Error('Zuordnung: Beleg liegt im Papierkorb');
     }
-    const row = db.prepare('SELECT * FROM documents WHERE id=?').get(id);
+    const row = db
+      .prepare(
+        'SELECT id,owner,name,mime,hash,fields,assignment,version,state,error,text,published FROM documents WHERE id=?',
+      )
+      .get(id);
     if (!row) throw new Error('Beleg nicht gefunden');
     return document(row);
   }
-  function documents(): Document[] {
+  function documents(includeText = true): Document[] {
     return db
       .prepare(
-        'SELECT * FROM documents WHERE id NOT IN (SELECT document FROM document_trash) ORDER BY rowid DESC',
+        `SELECT id,owner,name,mime,hash,fields,assignment,version,state,error,${includeText ? 'text' : "'' AS text"},published FROM documents WHERE id NOT IN (SELECT document FROM document_trash) ORDER BY rowid DESC`,
       )
       .all()
       .map(document);
@@ -1094,11 +1098,12 @@ export function createStore(
     });
   }
   function accounts(year: number) {
+    validateBudgetYear(year);
     const finance = financing();
     return virtualLedger(
       config,
       {
-        documents: documents(),
+        documents: documents(false),
         transactions: transactions(),
         links: links(),
         periods: finance.periods,

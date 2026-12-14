@@ -1,38 +1,28 @@
-import { execFile } from 'node:child_process';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import { withActual } from './api-session.ts';
 import { extractFields, validateFields } from './domain.ts';
 import type { Config, Transaction } from './domain.ts';
+import { executeOCR } from './ocr-process.ts';
 import type { Store } from './store.ts';
-const executeNative = promisify(execFile);
-async function execute(
-  command: string,
-  args: string[],
-  options: { timeout: number; maxBuffer: number; windowsHide: boolean },
-) {
-  if (process.platform === 'linux' && process.env.PORTAL_ISOLATED_OCR === '1') {
-    return executeNative(
-      'prlimit',
-      ['--as=536870912', '--cpu=45', '--nofile=128', '--', command, ...args],
-      options,
-    );
-  }
-  return executeNative(command, args, options);
-}
 export async function extractLocal(
   data: Buffer,
   mime: string,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<string> {
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(options.timeoutMs ?? 105000),
+    ...(options.signal ? [options.signal] : []),
+  ]);
+  signal.throwIfAborted();
   if (process.env.PORTAL_OCR_URL) {
     const response = await fetch(`${process.env.PORTAL_OCR_URL}/extract`, {
       method: 'POST',
       headers: { 'Content-Type': mime },
       body: new Uint8Array(data),
-      signal: AbortSignal.timeout(120000),
+      signal,
     });
     if (!response.ok) {
       throw new Error(
@@ -54,31 +44,27 @@ export async function extractLocal(
         ? 'input.png'
         : 'input.jpg',
   );
-  const options = {
-    timeout: 45000,
-    maxBuffer: 2 * 1024 * 1024,
-    windowsHide: true,
-  };
   try {
     await writeFile(source, data, { mode: 0o600 });
     if (mime === 'application/pdf') {
-      const info = await execute('pdfinfo', [source], options);
+      const info = await executeOCR('pdfinfo', [source], signal);
       const pages = Number(info.stdout.match(/Pages:\s*(\d+)/)?.[1]);
       if (!pages || pages > 20) {
         throw new Error(
           'PDF hat mehr als 20 Seiten oder ist nicht lesbar; manuell prüfen',
         );
       }
-      const text = await execute(
+      const text = await executeOCR(
         'pdftotext',
         ['-layout', source, '-'],
-        options,
+        signal,
       );
       if (text.stdout.trim().length > 50) return text.stdout;
-      await execute(
-        'pdftoppm',
+      // Cairo avoids the Splash rendering backend affected by CVE-2026-93653.
+      await executeOCR(
+        'pdftocairo',
         ['-scale-to', '2000', '-png', source, join(directory, 'page')],
-        options,
+        signal,
       );
       const files = (await readdir(directory))
         .filter(f => /^page-\d+\.png$/.test(f))
@@ -87,10 +73,10 @@ export async function extractLocal(
       for (const file of files) {
         results.push(
           (
-            await execute(
+            await executeOCR(
               'tesseract',
               [join(directory, file), 'stdout', '-l', 'deu+eng'],
-              options,
+              signal,
             )
           ).stdout,
         );
@@ -98,7 +84,7 @@ export async function extractLocal(
       return results.join('\f');
     }
     return (
-      await execute('tesseract', [source, 'stdout', '-l', 'deu+eng'], options)
+      await executeOCR('tesseract', [source, 'stdout', '-l', 'deu+eng'], signal)
     ).stdout;
   } finally {
     await rm(directory, { recursive: true, force: true });

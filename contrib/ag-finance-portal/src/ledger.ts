@@ -34,15 +34,18 @@ export type AccountEntry = {
   notes: string;
   shared: boolean;
 };
+export function validateBudgetYear(year: number) {
+  if (!Number.isInteger(year) || year < 2020 || year > 2099) {
+    throw new Error('Finanzjahr prüfen');
+  }
+}
 export function virtualLedger(
   config: Config,
   input: LedgerInput,
   year: number,
   now = new Date(),
 ) {
-  if (!Number.isInteger(year) || year < 2020 || year > 2099) {
-    throw new Error('Finanzjahr prüfen');
-  }
+  validateBudgetYear(year);
   const funds = config.funds.map(f => ({
     key: f.key,
     name: f.name,

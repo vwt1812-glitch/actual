@@ -17,8 +17,9 @@ import type { Assignment, Config, Fields } from './domain.ts';
 import { legacyWorkerPaths, retiredWorkerScript } from './legacy-worker.ts';
 import { resetMailer } from './mail.ts';
 import { officeCalendar } from './office-calendar.ts';
+import { publicBudgetCache } from './public-budget.ts';
 import { receiptPublisher } from './receipt-api.ts';
-import { annualReport, publicBudget, reportArchive } from './reporting.ts';
+import { annualReport, reportArchive } from './reporting.ts';
 import { createStore } from './store.ts';
 import type { Store } from './store.ts';
 import { actualImporter, parseCSV, processOne } from './workers.ts';
@@ -45,6 +46,7 @@ export function portalServer(
   const cookieName = options.secure ? '__Host-portal' : 'portal';
   const bankFiles = options.bankFiles || bankFileService(store, config);
   const office = officeCalendar(store);
+  const budget = publicBudgetCache(store, config);
   async function body(
     req: IncomingMessage,
     limit = 1024 * 1024,
@@ -113,7 +115,7 @@ export function portalServer(
           );
         }
         res.setHeader('Vary', 'Origin');
-        json(res, publicBudget(store, config, year));
+        json(res, budget(year));
         return;
       }
       if (!path.startsWith('/api/')) {
