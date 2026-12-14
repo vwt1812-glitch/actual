@@ -1,6 +1,6 @@
 # Sicherheitsprüfung des AG-Finanzportals
 
-Stand: 12.12.2026. Dies ist eine Prüfung des Anwendungscodes und der eingerichteten Betriebsumgebung, kein unabhängiger Penetrationstest oder Sicherheitszertifikat.
+Stand: 14.12.2026, mit historischem Erstprüfstand vom 12.12.2026 und Nachtrag zur Ressourcenhärtung unten. Dies ist eine Prüfung des Anwendungscodes und der eingerichteten Betriebsumgebung, kein unabhängiger Penetrationstest oder Sicherheitszertifikat.
 
 ## Geprüfte Schutzmaßnahmen
 
@@ -20,7 +20,7 @@ Stand: 12.12.2026. Dies ist eine Prüfung des Anwendungscodes und der eingericht
 
 ## Betriebsgrenzen und offene Punkte
 
-- Der Pi-Kernel unterstützt aktuell keine Docker-Speicherlimits. `mem_limit` ist für geeignete Hosts konfiguriert, wird auf diesem Pi aber verworfen. Deshalb sind zusätzlich Node-Heap-Grenzen sowie `prlimit` für native OCR-Prozesse aktiv (512 MiB Adressraum, 45 Sekunden CPU, 128 offene Dateien). Diese Grenzen ersetzen keine gemeinsame harte RAM-Grenze für den gesamten Dienst. Kernel-/Bootänderungen wurden nicht vorgenommen.
+- Bis zum Ressourcenupdate vom 14.12.2026 waren Docker-Speicherlimits auf dem Pi unwirksam. Nach gesicherter Anpassung der Bootparameter und kontrolliertem Neustart ist der Memory-Controller aktiv. Die laufenden Containergrenzen wurden direkt im Kernel geprüft: Portal 768 MiB, OCR 512 MiB und jeweils kein zusätzlicher Swap. Node-Heap-Grenzen und `prlimit` bleiben zusätzliche Schutzmaßnahmen (512 MiB nativer Adressraum, 45 Sekunden CPU, 128 offene Dateien). Eine vollständige Ausfallsicherheit folgt daraus nicht; freie Kapazität und Dienstüberwachung bleiben erforderlich.
 - SMTP ist noch nicht eingerichtet. Mailreset ist im öffentlichen Portal deaktiviert; eigene Passwortänderung und lokale administrative Wiederherstellung funktionieren. Eingerichtete Mailadressen allein aktivieren keinen Mailversand.
 - Die öffentliche Zusammenfassung ist bewusst anonym erreichbar und auf das freigegebene virtuelle Budget und aggregierte Kategorien beschränkt. Keine Namen von Belegbesitzern, Empfänger, Buchungstexte oder Originale. CORS ist auf den konfigurierten Transparenz-Ursprung begrenzt; CORS ist keine Zugriffskontrolle für diese öffentlichen Summen.
 - Uploadprüfung ist kein vollständiger Virenscanner. Administratoren von Pi oder Datenbank können das Auditlog verändern; es ist kein externer revisionssicherer Beweisspeicher.
@@ -33,3 +33,17 @@ Orientierung: [OWASP Passwortwiederherstellung](https://cheatsheetseries.owasp.o
 Die Erweiterung vom 13.12.2026 verwendet eine zusätzliche Tabelle `office_reservations` mit Fremdschlüssel zum bestehenden Benutzer, Versionsnummer, einmaligem Anfrageschlüssel und Stornierungskennzeichen. Neue APIs erfordern dieselbe Anmeldung, den abgeschlossenen Passwortwechsel und bei Änderungen dieselbe Herkunftsprüfung wie Finanz-APIs. Nur angemeldete Konten sehen Buchungsinhalt und Besitzer. Keine Kalenderdaten werden über die öffentliche Finanzzusammenfassung ausgeliefert.
 
 Der Finanzdaten-Prüfstand schließt die separate Kalendertabelle ausdrücklich aus, damit neue Bürobuchungen keinen vermeintlichen Finanzdatenkonflikt erzeugen. Datenbanksicherungen enthalten weiterhin alle Tabellen einschließlich Kalender und Auditlog. Die Ablösung alter Actual-Worker entfernt nur deren Registrierung auf dieser Portal-Domain, nicht gespeicherte Budgets oder Browserdaten. Der Chrome-Test prüft den Erhalt beider Speichertypen.
+
+## Ressourcenhärtung vom 14.12.2026
+
+Die Nachprüfung bestätigte eine anonyme Verfügbarkeitslücke: Die öffentliche Budgetberechnung lud durch `SELECT *` auch sämtliche aktiven Originalbelege. Metadatenabfragen für Einzelbelege, Listen und Bankdateivorschauen projizieren jetzt ausdrücklich nur benötigte Spalten. Budgetberechnung und Jahresberichte laden zusätzlich keinen OCR-Rohtext. Originaldateien werden nur im dafür vorgesehenen Einzelzugriff geladen. Ungültige Finanzjahre werden vor Datenbankzugriffen abgewiesen.
+
+Die öffentliche Berechnung verwendet einen auf acht Jahre begrenzten Prozesscache mit 60 Sekunden Ablaufzeit. Lokale Schreibzugriffe und Änderungen anderer SQLite-Verbindungen invalidieren ihn über `total_changes()` und `data_version`; auch Fortschritte bei der Belegerkennung werden dadurch berücksichtigt. HTTP-Antworten bleiben `no-store`, damit private Antworten und Browser keine veralteten Finanzdaten zwischenspeichern. Die nginx-Vorlagen begrenzen ausschließlich die öffentliche Budgetroute nach IP, insgesamt und nach gleichzeitigen Verbindungen. CORS bleibt eine Herkunftsfreigabe für öffentliche Summen, keine Zugriffskontrolle.
+
+Das Basisimage wurde auf das fest gepinnte Node-Sicherheitsrelease 24.24.0 aktualisiert. Der private OCR-Dienst hat ein gemeinsames Zeitbudget von 105 Sekunden einschließlich Einlesen und aller Verarbeitungsschritte. Ein Verbindungsabbruch beendet den Auftrag. Unterprozesse werden ausdrücklich mit SIGKILL beendet und vor Freigabe des Arbeitsplatzes eingesammelt; ein bloßer Abbruch einer HTTP-Anfrage reicht dafür nicht. Die 45-Sekunden-Grenze je Unterprozess, Adressraumgrenze, Seiten- und Dateigrößenlimits bleiben zusätzlich bestehen.
+
+Für die PDF-Schwachstelle [CVE-2026-93653](https://security-tracker.debian.org/tracker/CVE-2026-93653) bietet Debian aktuell kein korrigiertes Paket. Der produktive Renderpfad verwendet deshalb `pdftocairo` statt `pdftoppm` und vermeidet den betroffenen Splash-Renderer. Dies ist eine Gegenmaßnahme gegen diesen konkreten Verarbeitungspfad, keine Behauptung, sämtliche Schwachstellen der weiterhin installierten Poppler-Bibliothek seien korrigiert. Parserupdates und die bestehende Isolation bleiben erforderlich.
+
+Prüfungen im endgültigen Image: 85 Tests lokal und auf ARM64 bestanden; Typprüfung und Build bestanden. Die sechs neuen Prüfungen erfassen BLOB-freie Metadaten, frühe Jahresprüfung, Cacheablauf/-begrenzung und Invalidierung auch über eine zweite Verbindung, anonymen HTTP-Schutz sowie OCR-Gesamtzeit und Abbruch. Ein echter künstlicher Unterprozess ignoriert SIGTERM; der Linux-Test bestätigt nach Abbruch ausdrücklich, dass seine Prozess-ID nicht mehr existiert. Native synthetische Text-PDF-, JPEG-, Scan-PDF- und Sparkassen-PDF-Verarbeitung mit dem Cairo-Pfad bestanden. Die ARM64-Kompatibilitätstests verwenden unveränderte Reporting-Quelldateien als reine Testreferenzen; kein produktiver Reportingdienst wird dafür verändert.
+
+Wirksame Kernelgrenzen, Neustarts, Datenvergleich und öffentliche Abschlussprüfungen sind im aktuellen Betriebsnachtrag in [DEPLOYMENT.md](DEPLOYMENT.md) dokumentiert.
