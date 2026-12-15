@@ -230,3 +230,5 @@ Unter **Kontoumsätze → Ohne neue Rechnung zuordnen** lassen sich tatsächlich
 Admins können unter **Verwaltung → Mitarbeiterzugänge · nur Bürokalender** persönliche Kalenderkonten anlegen und deaktivieren. Diese erhalten keinen privaten Finanzzugriff. Einrichtung, Passwortwechsel und die zwingende Sicherheitssperre vor einer Rückkehr zu älterer Software stehen in [CALENDAR_ACCESS.md](CALENDAR_ACCESS.md).
 
 Stadtrats-/Finanzkonten können unter **Bürokalender → Mitarbeiterzugänge · nur Bürokalender** eigene Mitarbeiterzugänge anlegen, deaktivieren und reaktivieren. Andere Stadtratskonten erhalten keine Verwaltung über diese Zugänge; Admins behalten die Gesamtverwaltung.
+
+Hannah und Ernesto können die Mitarbeiterzugänge der politbande gemeinsam verwalten. Diese ausdrücklich konfigurierte Ausnahme gibt anderen Konten keine zusätzlichen Verwaltungsrechte.

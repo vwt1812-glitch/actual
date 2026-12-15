@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { validateConfig } from '../src/domain.ts';
 import type { Config } from '../src/domain.ts';
 import { officeDate, shiftOfficeDay } from '../src/office-times.ts';
 import { portalServer } from '../src/server.ts';
@@ -14,8 +15,9 @@ const config = JSON.parse(
 ) as Config;
 const origin = 'http://127.0.0.1';
 async function fixture() {
+  const fixtureConfig = structuredClone(config);
   const dir = mkdtempSync(join(tmpdir(), 'ag-calendar-access-'));
-  const store = createStore(join(dir, 'db.sqlite'), config);
+  const store = createStore(join(dir, 'db.sqlite'), fixtureConfig);
   store.addUser('Admin', 'admin', 'groupD', 'synthetic-admin-password');
   store.addUser('Member', 'member', 'groupD', 'synthetic-member-password');
   const staffId = store.addUser(
@@ -39,7 +41,7 @@ async function fixture() {
       payee: 'PRIVATE-FINANCE-SECRET',
     },
   ]);
-  const server = portalServer(store, config, {
+  const server = portalServer(store, fixtureConfig, {
     origin,
     secure: false,
     publicDir: 'dist/public',
@@ -73,6 +75,7 @@ async function fixture() {
     return response.headers.get('set-cookie')!.split(';')[0];
   }
   return {
+    config: fixtureConfig,
     store,
     server,
     base,
@@ -544,4 +547,161 @@ void test('members provision only calendar users and manage only their own emplo
   } finally {
     await f.close();
   }
+});
+
+void test('explicit co-managers share each others staff while every other account remains isolated', async () => {
+  const f = await fixture();
+  try {
+    const partnerId = f.store.addUser(
+      'Partner',
+      'member',
+      'groupD',
+      'synthetic-partner-password',
+    );
+    f.store.addUser(
+      'Other council member',
+      'member',
+      'groupD',
+      'synthetic-other-password',
+    );
+    f.config.calendarCoManagers = [[f.member.id, partnerId]];
+    const one = await f.login('Member', 'synthetic-member-password');
+    const two = await f.login('Partner', 'synthetic-partner-password');
+    const outsider = await f.login(
+      'Other council member',
+      'synthetic-other-password',
+    );
+    const admin = await f.login('Admin', 'synthetic-admin-password');
+    const create = async (cookie: string, name: string) => {
+      const response = await f.request('/api/calendar-users', cookie, {
+        name,
+        calendarCoManagers: [[f.admin.id]],
+        manager: f.admin.id,
+      });
+      assert.equal(response.status, 201);
+      return await response.json();
+    };
+    const first = await create(one, 'Shared helper one');
+    const second = await create(two, 'Shared helper two');
+    const privateHelper = await create(outsider, 'Other helper');
+    const list = async (cookie: string) =>
+      (await (await f.request('/api/calendar-users', cookie)).json())
+        .map((u: { id: string }) => u.id)
+        .sort((a: string, b: string) => a.localeCompare(b));
+    assert.deepEqual(
+      await list(one),
+      [first.id, second.id].sort((a: string, b: string) => a.localeCompare(b)),
+    );
+    assert.deepEqual(
+      await list(two),
+      [first.id, second.id].sort((a: string, b: string) => a.localeCompare(b)),
+    );
+    assert.deepEqual(await list(outsider), [privateHelper.id]);
+    const staffSession = await f.login(first.name, first.startPassword);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', two, {
+          id: first.id,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await f.request('/api/state', staffSession)).status, 401);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', one, {
+          id: first.id,
+          enabled: true,
+          expectedEnabled: false,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', one, {
+          id: second.id,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      200,
+    );
+    for (const [cookie, id] of [
+      [outsider, first.id],
+      [one, privateHelper.id],
+      [two, privateHelper.id],
+      [one, f.staffId],
+    ]) {
+      assert.equal(
+        (
+          await f.request('/api/calendar-users/enabled', cookie, {
+            id,
+            enabled: false,
+            expectedEnabled: true,
+          })
+        ).status,
+        403,
+      );
+    }
+    assert.equal((await list(admin)).length, 4);
+    assert.equal((await f.request('/api/state', one)).status, 200);
+    assert.equal(
+      (
+        await f.request('/api/users', two, {
+          id: first.id,
+          role: 'admin',
+          defaultFund: 'groupD',
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      f.store.users().find(u => u.id === first.id)!.role,
+      'calendar',
+    );
+    f.config.calendarCoManagers = [];
+    assert.deepEqual(await list(two), [second.id]);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', two, {
+          id: first.id,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      403,
+    );
+  } finally {
+    await f.close();
+  }
+});
+void test('co-manager configuration rejects ambiguous or invalid account identities', () => {
+  for (const groups of [
+    null,
+    'all',
+    [[]],
+    [['same', 'same']],
+    [
+      ['one', 'two'],
+      ['two', 'three'],
+    ],
+    [['one', "x') OR 1=1"]],
+  ]) {
+    assert.throws(
+      () =>
+        validateConfig({
+          ...config,
+          calendarCoManagers: groups as Config['calendarCoManagers'],
+        }),
+      /Kontokonfiguration/,
+    );
+  }
+  assert.deepEqual(
+    validateConfig({ ...config, calendarCoManagers: [['one', 'two']] })
+      .calendarCoManagers,
+    [['one', 'two']],
+  );
 });

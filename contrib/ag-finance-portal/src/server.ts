@@ -48,6 +48,9 @@ export function portalServer(
   const bankFiles = options.bankFiles || bankFileService(store, config);
   const office = officeCalendar(store);
   const budget = publicBudgetCache(store, config);
+  function calendarManagers(id: string): string[] {
+    return config.calendarCoManagers?.find(group => group.includes(id)) || [id];
+  }
   async function body(
     req: IncomingMessage,
     limit = 1024 * 1024,
@@ -487,15 +490,16 @@ export function portalServer(
         return;
       }
       if (path === '/api/calendar-users' && req.method === 'GET') {
+        const managers = calendarManagers(actor.id);
         json(
           res,
           store.db
             .prepare(
               actor.role === 'admin'
                 ? "SELECT id,name,enabled FROM users WHERE role='calendar' ORDER BY name,id"
-                : "SELECT u.id,u.name,u.enabled FROM users u JOIN calendar_user_managers m ON m.user=u.id WHERE u.role='calendar' AND m.manager=? ORDER BY u.name,u.id",
+                : `SELECT u.id,u.name,u.enabled FROM users u JOIN calendar_user_managers m ON m.user=u.id WHERE u.role='calendar' AND m.manager IN (${managers.map(() => '?').join(',')}) ORDER BY u.name,u.id`,
             )
-            .all(...(actor.role === 'admin' ? [] : [actor.id]))
+            .all(...(actor.role === 'admin' ? [] : managers))
             .map(row => ({
               id: String(row.id),
               name: String(row.name),
@@ -572,14 +576,15 @@ export function portalServer(
           throw new Error('Kontoeinstellung prüfen');
         }
         const current = store.session(token);
+        const managers = current ? calendarManagers(current.id) : [];
         const canManage =
           current?.role === 'admin' ||
           (current?.role === 'member' &&
             !!store.db
               .prepare(
-                'SELECT user FROM calendar_user_managers WHERE user=? AND manager=?',
+                `SELECT user FROM calendar_user_managers WHERE user=? AND manager IN (${managers.map(() => '?').join(',')})`,
               )
-              .get(input.id, current.id));
+              .get(input.id, ...managers));
         if (!canManage) {
           json(
             res,

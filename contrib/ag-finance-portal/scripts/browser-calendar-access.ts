@@ -37,6 +37,15 @@ const seedDocument = store.upload(
   Buffer.from('%PDF-1.4 synthetic private original'),
 );
 store.finishJob(seedDocument.id, '', { amountCents: 12345 });
+const partnerId = store.addUser(
+  'Council partner',
+  'member',
+  'groupD',
+  'synthetic-partner-password',
+);
+config.calendarCoManagers = [
+  [store.users().find(u => u.name === 'Council member')!.id, partnerId],
+];
 const origin = 'http://127.0.0.1:5015';
 const server = portalServer(store, config, {
   origin,
@@ -189,7 +198,7 @@ try {
   assert.equal(denied.status(), 403);
   const adminPage = await browser.newPage();
   adminPage.on('pageerror', error => errors.push(error.message));
-  await login(adminPage, 'Council member', 'synthetic-member-password');
+  await login(adminPage, 'Council partner', 'synthetic-partner-password');
   await adminPage
     .getByRole('button', { name: 'Bürokalender', exact: true })
     .click();
@@ -215,7 +224,7 @@ try {
   assert.equal(store.documents().length, 1);
   assert.deepEqual(errors, []);
   console.log(
-    'Calendar-only UI passed: member provisioning and own-employee management, mandatory first password change, isolated network/data, booking, cancellation, disable/re-enable and mobile layout.',
+    'Calendar-only UI passed: member provisioning and shared employee management, mandatory first password change, isolated network/data, booking, cancellation, disable/re-enable and mobile layout.',
   );
 } finally {
   await browser.close();

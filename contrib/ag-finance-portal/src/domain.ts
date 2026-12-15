@@ -40,6 +40,7 @@ export type Assignment = {
   budgetYear?: number;
 };
 export type Config = {
+  calendarCoManagers?: string[][];
   testMode?: boolean;
   publicSummary?: { fund: string; origin: string };
   costGuide?: 'city-2014';
@@ -92,6 +93,26 @@ export function cents(value: unknown): number {
   return value;
 }
 export function validateConfig(config: Config): Config {
+  const coManagers = config.calendarCoManagers;
+  if (
+    coManagers !== undefined &&
+    (!Array.isArray(coManagers) ||
+      coManagers.length > 20 ||
+      coManagers.some(
+        group =>
+          !Array.isArray(group) ||
+          group.length < 2 ||
+          group.length > 20 ||
+          group.some(
+            id => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id),
+          ),
+      ) ||
+      new Set(coManagers.flat()).size !== coManagers.flat().length)
+  ) {
+    throw new Error(
+      'Kontokonfiguration der gemeinsamen Mitarbeiterverwaltung prüfen',
+    );
+  }
   if (config.testMode && config.actual) {
     throw new Error('Finanztest darf keine Actual-Verbindung enthalten');
   }

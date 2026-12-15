@@ -56,8 +56,10 @@ export function CalendarUsers({
       </p>
       <p>
         <Trans>
-          Du kannst deine eigenen Mitarbeiterzugänge verwalten. Admins können
-          alle Mitarbeiterzugänge verwalten.
+          Du kannst deine eigenen Mitarbeiterzugänge und ausdrücklich für dich
+          freigegebene gemeinsame Zugänge verwalten. Hannah und Ernesto
+          verwalten die Mitarbeiterzugänge der politbande gemeinsam. Admins
+          können alle Mitarbeiterzugänge verwalten.
         </Trans>
       </p>
       {error && <p role="alert">{error}</p>}
