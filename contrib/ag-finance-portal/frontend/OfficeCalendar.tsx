@@ -37,6 +37,7 @@ export function OfficeCalendar({
   const [start, setStart] = useState('09:00');
   const [end, setEnd] = useState('10:00');
   const [title, setTitle] = useState('');
+  const [editing, setEditing] = useState<OfficeBooking | null>(null);
   const [bookings, setBookings] = useState<OfficeBooking[]>([]);
   const [loadedWeek, setLoadedWeek] = useState('');
   const [loading, setLoading] = useState(true);
@@ -89,7 +90,9 @@ export function OfficeCalendar({
   }, [week, revision, refreshKey]);
   const slot = { day, start, end };
   const valid = validOfficeSlot(slot) && day >= officeDate();
-  const conflicts = bookings.filter(booking => overlapsOffice(slot, booking));
+  const conflicts = bookings.filter(
+    booking => booking.id !== editing?.id && overlapsOffice(slot, booking),
+  );
   const ready = loadedWeek === week && !loading;
   async function reserve(event: FormEvent) {
     event.preventDefault();
@@ -102,12 +105,16 @@ export function OfficeCalendar({
       request.current = { payload, key: crypto.randomUUID() };
     }
     try {
-      await api('office/reserve', {
+      await api(editing ? 'office/update' : 'office/reserve', {
         ...slot,
         title: title.trim(),
         requestKey: request.current.key,
+        ...(editing ? { id: editing.id, version: editing.version } : {}),
       });
-      setMessage(`${dateLabel(day)} · ${start}–${end}: Büro reserviert.`);
+      setMessage(
+        `${dateLabel(day)} · ${start}–${end}: ${editing ? 'Reservierung geändert.' : 'Büro reserviert.'}`,
+      );
+      setEditing(null);
       setTitle('');
       request.current = { payload: '', key: '' };
       setRevision(value => value + 1);
@@ -142,6 +149,10 @@ export function OfficeCalendar({
     setMessage('');
     try {
       await api('office/cancel', { id: booking.id, version: booking.version });
+      if (editing?.id === booking.id) {
+        setEditing(null);
+        setTitle('');
+      }
       setMessage(t('Reservierung storniert. Die Zeit ist wieder frei.'));
       setRevision(value => value + 1);
     } catch (e) {
@@ -287,15 +298,41 @@ export function OfficeCalendar({
                             : ''}
                         </small>
                       </div>
-                      {(booking.owner === user.id || user.role === 'admin') && (
-                        <button
-                          className="quiet"
-                          disabled={busy}
-                          onClick={() => void cancel(booking)}
-                          aria-label={`${t('Reservierung stornieren')}: ${booking.title}`}
-                        >
-                          <Trans>Stornieren</Trans>
-                        </button>
+                      {(booking.canEdit ??
+                        (booking.owner === user.id ||
+                          user.role === 'admin')) && (
+                        <div className="office-booking-actions">
+                          <button
+                            className="quiet"
+                            disabled={busy || booking.day < officeDate()}
+                            onClick={() => {
+                              setEditing(booking);
+                              setDay(booking.day);
+                              setStart(booking.start);
+                              setEnd(booking.end);
+                              setTitle(booking.title);
+                              setError('');
+                              setMessage('');
+                              document
+                                .getElementById('office-reserve-title')
+                                ?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'center',
+                                });
+                            }}
+                            aria-label={`${t('Reservierung bearbeiten')}: ${booking.title}`}
+                          >
+                            <Trans>Bearbeiten</Trans>
+                          </button>
+                          <button
+                            className="quiet"
+                            disabled={busy}
+                            onClick={() => void cancel(booking)}
+                            aria-label={`${t('Reservierung stornieren')}: ${booking.title}`}
+                          >
+                            <Trans>Stornieren</Trans>
+                          </button>
+                        </div>
                       )}
                     </li>
                   ))}
@@ -329,8 +366,18 @@ export function OfficeCalendar({
           aria-labelledby="office-reserve-title"
         >
           <h2 id="office-reserve-title">
-            <Trans>Büro reservieren</Trans>
+            {editing ? (
+              <Trans>Reservierung bearbeiten</Trans>
+            ) : (
+              <Trans>Büro reservieren</Trans>
+            )}
           </h2>
+          {editing && (
+            <p>
+              {editing.ownerName} ·{' '}
+              <Trans>Die ursprüngliche Zuordnung bleibt erhalten.</Trans>
+            </p>
+          )}
           <p>
             <Trans>
               Alle Mitglieder sehen die Reservierungen. Zeiten gelten für
@@ -417,9 +464,29 @@ export function OfficeCalendar({
               }
             >
               <Trans>
-                {busy ? 'Wird gespeichert …' : 'Büro verbindlich reservieren'}
+                {busy
+                  ? 'Wird gespeichert …'
+                  : editing
+                    ? 'Änderungen speichern'
+                    : 'Büro verbindlich reservieren'}
               </Trans>
             </button>
+            {editing && (
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(null);
+                  setTitle('');
+                  setError('');
+                  setMessage('');
+                  request.current = { payload: '', key: '' };
+                }}
+              >
+                <Trans>Bearbeitung abbrechen</Trans>
+              </button>
+            )}
           </form>
           {message && (
             <p className="notice" role="status">

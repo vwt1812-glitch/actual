@@ -5,6 +5,7 @@ export type OfficeBooking = OfficeSlot & {
   owner: string;
   ownerName: string;
   version: number;
+  canEdit?: boolean;
 };
 export function validOfficeDay(day: string) {
   return (

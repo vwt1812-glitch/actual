@@ -46,7 +46,7 @@ export function portalServer(
   });
   const cookieName = options.secure ? '__Host-portal' : 'portal';
   const bankFiles = options.bankFiles || bankFileService(store, config);
-  const office = officeCalendar(store);
+  const office = officeCalendar(store, undefined, config);
   const budget = publicBudgetCache(store, config);
   function calendarManagers(id: string): string[] {
     return config.calendarCoManagers?.find(group => group.includes(id)) || [id];
@@ -235,6 +235,7 @@ export function portalServer(
           'GET /api/office',
           'POST /api/office/reserve',
           'POST /api/office/cancel',
+          'POST /api/office/update',
         ].includes(`${req.method} ${path}`)
       ) {
         json(
@@ -309,6 +310,7 @@ export function portalServer(
           bookings: office.list(
             url.searchParams.get('from') || '',
             url.searchParams.get('to') || '',
+            actor,
           ),
           timeZone: 'Europe/Berlin',
         });
@@ -348,6 +350,13 @@ export function portalServer(
             actor,
             JSON.parse((await body(req, 4096)).toString()),
           ),
+        });
+        return;
+      }
+      if (path === '/api/office/update' && req.method === 'POST') {
+        const input = JSON.parse((await body(req, 4096)).toString());
+        json(res, {
+          booking: office.update(actor, input.id, input.version, input),
         });
         return;
       }

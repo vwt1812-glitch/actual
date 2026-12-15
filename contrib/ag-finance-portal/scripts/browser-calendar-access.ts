@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 import type { Config } from '../src/domain.ts';
+import { officeCalendar } from '../src/office-calendar.ts';
 import { officeDate, shiftOfficeDay } from '../src/office-times.ts';
 import { portalServer } from '../src/server.ts';
 import { createStore } from '../src/store.ts';
@@ -46,6 +47,33 @@ const partnerId = store.addUser(
 config.calendarCoManagers = [
   [store.users().find(u => u.name === 'Council member')!.id, partnerId],
 ];
+const syntheticDay = shiftOfficeDay(officeDate(), 1);
+const calendar = officeCalendar(store, undefined, config);
+const council = store.users().find(u => u.name === 'Council member')!;
+const councilBooking = calendar.reserve(council, {
+  day: syntheticDay,
+  start: '09:00',
+  end: '10:00',
+  title: 'Council member appointment',
+  requestKey: 'synthetic-member-calendar',
+});
+const partnerBooking = calendar.reserve(
+  store.users().find(u => u.id === partnerId)!,
+  {
+    day: syntheticDay,
+    start: '10:00',
+    end: '11:00',
+    title: 'Council partner appointment',
+    requestKey: 'synthetic-partner-calendar',
+  },
+);
+calendar.reserve(admin, {
+  day: syntheticDay,
+  start: '08:00',
+  end: '09:00',
+  title: 'Private admin appointment',
+  requestKey: 'synthetic-admin-calendar',
+});
 const origin = 'http://127.0.0.1:5015';
 const server = portalServer(store, config, {
   origin,
@@ -153,6 +181,78 @@ try {
   await expect(page.locator('.office-bookings')).toContainText(
     'Synthetic office work',
   );
+  assert.equal(
+    await page
+      .getByRole('button', {
+        name: 'Reservierung bearbeiten: Private admin appointment',
+        exact: true,
+      })
+      .count(),
+    0,
+  );
+  await page
+    .getByRole('button', {
+      name: 'Reservierung bearbeiten: Council member appointment',
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Reservierung bearbeiten', exact: true }),
+  ).toBeVisible();
+  await page.getByLabel('Von', { exact: true }).fill('09:15');
+  await page.getByLabel('Bis', { exact: true }).fill('09:45');
+  await page
+    .getByLabel('Anlass', { exact: true })
+    .fill('Member appointment edited');
+  await page
+    .getByRole('button', { name: 'Änderungen speichern', exact: true })
+    .click();
+  await expect(page.locator('.office-bookings')).toContainText(
+    'Member appointment edited',
+  );
+  assert.equal(
+    calendar.list(day, day).find(b => b.id === councilBooking.id)!.owner,
+    council.id,
+  );
+  await page
+    .getByRole('button', {
+      name: 'Reservierung bearbeiten: Council partner appointment',
+      exact: true,
+    })
+    .click();
+  await page.getByLabel('Tag', { exact: true }).fill(shiftOfficeDay(day, 1));
+  await page.getByLabel('Von', { exact: true }).fill('10:15');
+  await page.getByLabel('Bis', { exact: true }).fill('10:45');
+  await page
+    .getByLabel('Anlass', { exact: true })
+    .fill('Partner meeting moved');
+  await page
+    .getByRole('button', { name: 'Änderungen speichern', exact: true })
+    .click();
+  await expect(page.locator('.office-bookings')).toContainText(
+    'Partner meeting moved',
+  );
+  const moved = calendar
+    .list(shiftOfficeDay(day, 1), shiftOfficeDay(day, 1))
+    .find(b => b.id === partnerBooking.id)!;
+  assert.equal(moved.owner, partnerId);
+  assert.equal(moved.start, '10:15');
+  page.once('dialog', dialog => void dialog.accept());
+  await page
+    .getByRole('button', {
+      name: 'Reservierung stornieren: Partner meeting moved',
+      exact: true,
+    })
+    .click();
+  await expect(
+    page
+      .locator('.office-bookings li')
+      .filter({ hasText: 'Partner meeting moved' }),
+  ).toHaveCount(0);
+  await page.getByLabel('Tag', { exact: true }).fill(day);
+  await expect(page.locator('.office-bookings')).toContainText(
+    'Synthetic office work',
+  );
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     assert(
@@ -189,6 +289,7 @@ try {
     '/api/office',
     '/api/office/reserve',
     '/api/office/cancel',
+    '/api/office/update',
   ]);
   assert(
     staffPaths.every(path => allowed.has(path)),
@@ -224,7 +325,7 @@ try {
   assert.equal(store.documents().length, 1);
   assert.deepEqual(errors, []);
   console.log(
-    'Calendar-only UI passed: member provisioning and shared employee management, mandatory first password change, isolated network/data, booking, cancellation, disable/re-enable and mobile layout.',
+    'Calendar-only UI passed: member provisioning and shared employee management, mandatory first password change, isolated network/data, booking, delegated date/time/title editing and cancellation, protected foreign bookings, disable/re-enable and mobile layout.',
   );
 } finally {
   await browser.close();

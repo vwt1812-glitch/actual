@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { User } from './domain.ts';
+import type { Config, User } from './domain.ts';
 import {
   officeDate,
   shiftOfficeDay,
@@ -13,6 +13,7 @@ import type { Store } from './store.ts';
 export function officeCalendar(
   store: Store,
   now: () => Date = () => new Date(),
+  config: Pick<Config, 'calendarCoManagers'> = {},
 ) {
   const db = store.db;
   db.exec(`CREATE TABLE IF NOT EXISTS office_reservations(
@@ -36,7 +37,60 @@ export function officeCalendar(
   }
   const select =
     'SELECT r.*,u.name owner_name FROM office_reservations r JOIN users u ON u.id=r.owner';
-  function list(from: string, to: string) {
+  function editableOwners(actor: User): Set<string> | null {
+    const current = db
+      .prepare('SELECT role FROM users WHERE id=? AND enabled=1')
+      .get(actor.id);
+    if (
+      !current ||
+      !['admin', 'member', 'calendar'].includes(String(current.role))
+    ) {
+      return new Set();
+    }
+    if (current.role === 'admin') return null;
+    const owners = new Set([actor.id]);
+    let manager = actor.id;
+    if (current.role === 'calendar') {
+      const assignment = db
+        .prepare(
+          "SELECT m.manager FROM calendar_user_managers m JOIN users u ON u.id=m.manager WHERE m.user=? AND u.enabled=1 AND u.role='member'",
+        )
+        .get(actor.id);
+      if (!assignment) return owners;
+      manager = String(assignment.manager);
+    }
+    const principals = (
+      config.calendarCoManagers?.find(group => group.includes(manager)) || [
+        manager,
+      ]
+    ).filter(
+      id =>
+        !!db
+          .prepare(
+            "SELECT id FROM users WHERE id=? AND role='member' AND enabled=1",
+          )
+          .get(id),
+    );
+    for (const id of principals) owners.add(id);
+    if (principals.length) {
+      const staff = db
+        .prepare(
+          `SELECT u.id FROM calendar_user_managers m JOIN users u ON u.id=m.user WHERE u.role='calendar' AND m.manager IN (${principals.map(() => '?').join(',')})`,
+        )
+        .all(...principals);
+      for (const row of staff) owners.add(String(row.id));
+    }
+    return owners;
+  }
+  function requireEdit(actor: User, owner: string) {
+    const allowed = editableOwners(actor);
+    if (allowed && !allowed.has(owner)) {
+      throw new Error(
+        'Nur eigene oder freigegebene Gruppenreservierungen können geändert werden',
+      );
+    }
+  }
+  function list(from: string, to: string, actor?: User) {
     if (
       !validOfficeDay(from) ||
       !validOfficeDay(to) ||
@@ -47,17 +101,20 @@ export function officeCalendar(
         'Datum: Kalenderzeitraum muss zwischen einem und 42 Tagen liegen',
       );
     }
+    const allowed = actor ? editableOwners(actor) : undefined;
     return db
       .prepare(
         `${select} WHERE r.cancelled=0 AND r.day>=? AND r.day<=? ORDER BY r.day,r.start,r.id`,
       )
       .all(from, to)
-      .map(booking);
+      .map(row => ({
+        ...booking(row),
+        ...(actor
+          ? { canEdit: allowed === null || allowed!.has(String(row.owner)) }
+          : {}),
+      }));
   }
-  function reserve(
-    actor: User,
-    input: OfficeSlot & { title: string; requestKey: string },
-  ) {
+  function validateDetails(input: OfficeSlot & { title: string }) {
     if (
       !input ||
       typeof input.day !== 'string' ||
@@ -82,6 +139,12 @@ export function officeCalendar(
     ) {
       throw new Error('Anfrage: Anlass mit 1 bis 120 Zeichen angeben');
     }
+  }
+  function reserve(
+    actor: User,
+    input: OfficeSlot & { title: string; requestKey: string },
+  ) {
+    validateDetails(input);
     if (
       typeof input.requestKey !== 'string' ||
       !/^[a-zA-Z0-9_-]{16,80}$/.test(input.requestKey)
@@ -90,6 +153,7 @@ export function officeCalendar(
     }
     const title = input.title.trim();
     return store.atomic(() => {
+      requireEdit(actor, actor.id);
       const previous = db
         .prepare(`${select} WHERE r.owner=? AND r.request_key=?`)
         .get(actor.id, input.requestKey);
@@ -152,14 +216,66 @@ export function officeCalendar(
           'Konflikt: Reservierung wurde bereits geändert. Kalender aktualisieren',
         );
       }
-      if (actor.role !== 'admin' && row.owner !== actor.id) {
-        throw new Error('Nur eigene Reservierungen können storniert werden');
-      }
+      requireEdit(actor, String(row.owner));
       db.prepare(
         'UPDATE office_reservations SET cancelled=1,version=version+1 WHERE id=? AND version=?',
       ).run(id, version);
       store.audit(actor.id, 'office.cancel', id, { owner: row.owner, version });
     });
   }
-  return { list, reserve, cancel };
+  function update(
+    actor: User,
+    id: string,
+    version: number,
+    input: OfficeSlot & { title: string },
+  ) {
+    if (typeof id !== 'string' || !Number.isSafeInteger(version)) {
+      throw new Error('Anfrage: Reservierung prüfen');
+    }
+    validateDetails(input);
+    return store.atomic(() => {
+      const row = db.prepare(`${select} WHERE r.id=?`).get(id);
+      if (!row || row.cancelled || row.version !== version) {
+        throw new Error(
+          'Konflikt: Reservierung wurde bereits geändert. Kalender aktualisieren',
+        );
+      }
+      requireEdit(actor, String(row.owner));
+      const conflict = db
+        .prepare(
+          'SELECT id FROM office_reservations WHERE cancelled=0 AND day=? AND start<? AND end>? AND id<>? LIMIT 1',
+        )
+        .get(input.day, input.end, input.start, id);
+      if (conflict) {
+        throw new Error(
+          'Konflikt: Das Büro wurde in diesem Zeitraum bereits reserviert. Bitte eine freie Zeit wählen',
+        );
+      }
+      const title = input.title.trim();
+      if (
+        row.day === input.day &&
+        row.start === input.start &&
+        row.end === input.end &&
+        row.title === title
+      ) {
+        return booking(row);
+      }
+      db.prepare(
+        'UPDATE office_reservations SET day=?,start=?,end=?,title=?,version=version+1 WHERE id=? AND version=?',
+      ).run(input.day, input.start, input.end, title, id, version);
+      store.audit(actor.id, 'office.update', id, {
+        owner: row.owner,
+        version,
+        before: {
+          day: row.day,
+          start: row.start,
+          end: row.end,
+          title: row.title,
+        },
+        after: { day: input.day, start: input.start, end: input.end, title },
+      });
+      return booking(db.prepare(`${select} WHERE r.id=?`).get(id)!);
+    });
+  }
+  return { list, reserve, cancel, update };
 }

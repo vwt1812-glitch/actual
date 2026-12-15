@@ -760,77 +760,294 @@ summary {
   align-items: start;
   gap: 24px;
 }
-.office-layout > section { margin: 0; min-width: 0; }
-.office-reserve form { display: grid; gap: 16px; }
-.office-reserve label { display: grid; gap: 8px; }
-.office-reserve input { width: 100%; min-width: 0; }
-.office-time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.office-available { color: var(--success); }
-.office-availability { color: var(--text); }
-.office-reserve form p { margin: 0; }
-.office-conflicts { padding-left: 20px; margin: 0; }
-.office-week-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-.office-week-controls button { padding: 8px 10px; font-size: 0.875rem; }
-.office-day { padding: 16px 0; border-top: 1px solid var(--line); }
-.office-day-title { text-align: left; color: var(--text); border-color: transparent; padding: 8px; margin-left: -8px; }
-.office-day-selected .office-day-title { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.office-day p { margin: 8px 0 0; }
-.office-bookings { padding: 0; margin: 8px 0; list-style: none; }
-.office-bookings li { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.office-bookings li:last-child { border-bottom: 0; }
-.office-bookings li > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.office-bookings small { color: var(--muted); }
-.office-bookings button { padding: 8px; font-size: 0.875rem; flex-shrink: 0; }
-@media (max-width: 850px) {
-  .office-layout { grid-template-columns: minmax(0, 1fr); }
+.office-layout > section {
+  margin: 0;
+  min-width: 0;
 }
-.office-calendar .office-layout { grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr); gap: 20px; }
-.office-overview { padding: 20px 24px; margin-bottom: 20px; }
-.office-overview-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
-.office-overview-heading h2 { margin: 0 0 6px; }
-.office-overview-heading p { color: var(--muted); margin: 0 0 16px; }
-.office-week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 20px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.office-date-button { background: var(--surface); color: var(--text); border: 0; border-right: 1px solid var(--line); border-radius: 0; padding: 12px 4px; display: grid; gap: 4px; justify-items: center; }
-.office-date-button:last-child { border-right: 0; }
-.office-date-button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 -3px var(--accent); }
-.office-date-button strong { font-size: 1.5rem; line-height: 1.2; }
-.office-date-button small, .office-weekday { font-size: 0.8rem; }
-.office-is-today .office-weekday { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.office-day-caption { color: var(--muted); margin-top: -6px; }
-.office-empty-day { padding: 24px 0; }
-.office-empty-day strong { color: var(--success); font-size: 1.125rem; }
-.office-empty-day p { max-width: 46ch; }
-.office-free-windows { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 20px; }
-.office-free-windows h3 { font-size: 1rem; margin-top: 0; }
-.office-free-windows > div { display: flex; gap: 8px; flex-wrap: wrap; }
-.office-free-windows span { color: var(--success); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
-.office-refresh-note { color: var(--muted); font-size: 0.875rem; margin: 24px 0 0; }
+.office-reserve form {
+  display: grid;
+  gap: 16px;
+}
+.office-reserve label {
+  display: grid;
+  gap: 8px;
+}
+.office-reserve input {
+  width: 100%;
+  min-width: 0;
+}
+.office-time-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.office-available {
+  color: var(--success);
+}
+.office-availability {
+  color: var(--text);
+}
+.office-reserve form p {
+  margin: 0;
+}
+.office-conflicts {
+  padding-left: 20px;
+  margin: 0;
+}
+.office-week-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.office-week-controls button {
+  padding: 8px 10px;
+  font-size: 0.875rem;
+}
+.office-day {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.office-day-title {
+  text-align: left;
+  color: var(--text);
+  border-color: transparent;
+  padding: 8px;
+  margin-left: -8px;
+}
+.office-day-selected .office-day-title {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.office-day p {
+  margin: 8px 0 0;
+}
+.office-bookings {
+  padding: 0;
+  margin: 8px 0;
+  list-style: none;
+}
+.office-bookings li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.office-bookings li:last-child {
+  border-bottom: 0;
+}
+.office-bookings li > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.office-bookings small {
+  color: var(--muted);
+}
+.office-bookings button {
+  padding: 8px;
+  font-size: 0.875rem;
+  flex-shrink: 0;
+}
 @media (max-width: 850px) {
-  .office-calendar .office-layout { grid-template-columns: minmax(0, 1fr); }
+  .office-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.office-calendar .office-layout {
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  gap: 20px;
+}
+.office-overview {
+  padding: 20px 24px;
+  margin-bottom: 20px;
+}
+.office-overview-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+}
+.office-overview-heading h2 {
+  margin: 0 0 6px;
+}
+.office-overview-heading p {
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+.office-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.office-date-button {
+  background: var(--surface);
+  color: var(--text);
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  padding: 12px 4px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.office-date-button:last-child {
+  border-right: 0;
+}
+.office-date-button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 -3px var(--accent);
+}
+.office-date-button strong {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.office-date-button small,
+.office-weekday {
+  font-size: 0.8rem;
+}
+.office-is-today .office-weekday {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.office-day-caption {
+  color: var(--muted);
+  margin-top: -6px;
+}
+.office-empty-day {
+  padding: 24px 0;
+}
+.office-empty-day strong {
+  color: var(--success);
+  font-size: 1.125rem;
+}
+.office-empty-day p {
+  max-width: 46ch;
+}
+.office-free-windows {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 20px;
+}
+.office-free-windows h3 {
+  font-size: 1rem;
+  margin-top: 0;
+}
+.office-free-windows > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.office-free-windows span {
+  color: var(--success);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+.office-refresh-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin: 24px 0 0;
+}
+@media (max-width: 850px) {
+  .office-calendar .office-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 480px) {
-  .office-overview { padding: 16px 12px; }
-  .office-overview-heading { display: block; }
-  .office-overview-heading h2 { font-size: 1.05rem; }
-  .office-overview-heading > button { margin-bottom: 12px; }
-  .office-week-controls { justify-content: space-between; gap: 6px; }
-  .office-week-controls button { font-size: 0.8rem; padding: 8px; }
-  .office-date-button { padding: 10px 0; }
-  .office-date-button strong { font-size: 1.2rem; }
-  .office-date-button small { font-size: 0.65rem; }
-  .office-weekday { font-size: 0.75rem; }
+  .office-overview {
+    padding: 16px 12px;
+  }
+  .office-overview-heading {
+    display: block;
+  }
+  .office-overview-heading h2 {
+    font-size: 1.05rem;
+  }
+  .office-overview-heading > button {
+    margin-bottom: 12px;
+  }
+  .office-week-controls {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .office-week-controls button {
+    font-size: 0.8rem;
+    padding: 8px;
+  }
+  .office-date-button {
+    padding: 10px 0;
+  }
+  .office-date-button strong {
+    font-size: 1.2rem;
+  }
+  .office-date-button small {
+    font-size: 0.65rem;
+  }
+  .office-weekday {
+    font-size: 0.75rem;
+  }
 }
-.invoice-items { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: 12px; margin-block: 16px; }
-.invoice-items h3 { margin-top: 0; font-size: 1rem; }
-.invoice-items ol { padding-left: 20px; margin-bottom: 12px; }
-.invoice-items li { padding: 8px 0; display: flex; justify-content: space-between; gap: 16px; }
-.invoice-items li > div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.invoice-items small { color: var(--muted); }
-.invoice-items li > strong { flex-shrink: 0; }
-.invoice-items label { max-width: 140px; flex-shrink: 0; }
-.invoice-items input { width: 100%; }
-.invoice-total { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
-@media (max-width: 480px) { .invoice-items li { flex-wrap: wrap; gap: 8px; } }
+.invoice-items {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding-block: 12px;
+  margin-block: 16px;
+}
+.invoice-items h3 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+.invoice-items ol {
+  padding-left: 20px;
+  margin-bottom: 12px;
+}
+.invoice-items li {
+  padding: 8px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.invoice-items li > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.invoice-items small {
+  color: var(--muted);
+}
+.invoice-items li > strong {
+  flex-shrink: 0;
+}
+.invoice-items label {
+  max-width: 140px;
+  flex-shrink: 0;
+}
+.invoice-items input {
+  width: 100%;
+}
+.invoice-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+@media (max-width: 480px) {
+  .invoice-items li {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
 
 .direct-expense {
   grid-column: 1 / -1;
@@ -841,17 +1058,41 @@ summary {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.direct-expense summary { cursor: pointer; font-weight: 600; }
-.direct-expense label { display: grid; gap: 0.35rem; margin-block: 0.75rem; }
-.direct-expense label.check { display: flex; align-items: flex-start; }
+.direct-expense summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.direct-expense label {
+  display: grid;
+  gap: 0.35rem;
+  margin-block: 0.75rem;
+}
+.direct-expense label.check {
+  display: flex;
+  align-items: flex-start;
+}
 .direct-expense select,
 .direct-expense input,
-.direct-expense textarea { min-width: 0; max-width: 100%; }
-.direct-expense textarea { width: 100%; min-height: 6rem; }
-.direct-expense fieldset { min-width: 0; margin-top: 1rem; }
+.direct-expense textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.direct-expense textarea {
+  width: 100%;
+  min-height: 6rem;
+}
+.direct-expense fieldset {
+  min-width: 0;
+  margin-top: 1rem;
+}
 .direct-expense .check input {
   flex: 0 0 auto;
   width: 1.1rem;
   height: 1.1rem;
   margin-top: 0.15rem;
+}
+
+.office-bookings .office-booking-actions {
+  flex-shrink: 0;
+  gap: 8px;
 }

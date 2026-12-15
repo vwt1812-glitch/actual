@@ -65,7 +65,8 @@ export function CalendarPortal({
         <p>
           <Trans>
             Dein Mitarbeiterzugang gilt ausschließlich für den Bürokalender. Du
-            kannst freie Zeiten buchen und eigene Reservierungen stornieren.
+            kannst freie Zeiten buchen sowie eigene und freigegebene
+            Reservierungen deiner Gruppe bearbeiten und stornieren.
           </Trans>
         </p>
         {error && <p role="alert">{error}</p>}

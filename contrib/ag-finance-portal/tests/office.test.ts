@@ -285,6 +285,7 @@ void test('office HTTP routes require login and CSRF, hide private data, and rej
     assert.equal(calendar.timeZone, 'Europe/Berlin');
     assert.equal(calendar.bookings.length, 1);
     assert.deepEqual(Object.keys(calendar.bookings[0]).sort(), [
+      'canEdit',
       'day',
       'end',
       'id',
@@ -317,6 +318,74 @@ void test('office HTTP routes require login and CSRF, hide private data, and rej
     assert.match(await recovery.text(), /Bunte AG/);
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
+    f.close();
+  }
+});
+
+void test('concurrent appointment edits from separate connections cannot overwrite each other', async () => {
+  const f = fixture();
+  const workers: Worker[] = [];
+  try {
+    const office = officeCalendar(f.store);
+    const booking = office.reserve(f.first, input);
+    const barrier = new SharedArrayBuffer(4);
+    const results = await new Promise<string[]>((resolve, reject) => {
+      const messages: string[] = [];
+      let ready = 0;
+      for (const title of ['Concurrent edit one', 'Concurrent edit two']) {
+        const worker = new Worker(
+          `
+          const {parentPort,workerData}=require('node:worker_threads');
+          (async()=>{
+            const {createStore}=await import(workerData.storeURL);
+            const {officeCalendar}=await import(workerData.officeURL);
+            const store=createStore(workerData.filename,workerData.config);
+            const office=officeCalendar(store);
+            parentPort.postMessage('ready');
+            Atomics.wait(new Int32Array(workerData.barrier),0,0);
+            try {office.update(workerData.actor,workerData.booking.id,workerData.booking.version,{...workerData.booking,title:workerData.title});parentPort.postMessage('updated');}
+            catch(error){parentPort.postMessage(error.message.startsWith('Konflikt')?'conflict':'error:'+error.message);}
+            finally {store.db.close();}
+          })().catch(error=>{throw error;});
+        `,
+          {
+            eval: true,
+            workerData: {
+              storeURL: new URL('../src/store.ts', import.meta.url).href,
+              officeURL: new URL('../src/office-calendar.ts', import.meta.url)
+                .href,
+              filename: f.filename,
+              config,
+              actor: f.first,
+              booking,
+              title,
+              barrier,
+            },
+          },
+        );
+        workers.push(worker);
+        worker.on('error', reject);
+        worker.on('message', (message: string) => {
+          if (message === 'ready') {
+            if (++ready === 2) {
+              Atomics.store(new Int32Array(barrier), 0, 1);
+              Atomics.notify(new Int32Array(barrier), 0);
+            }
+          } else {
+            messages.push(message);
+            if (messages.length === 2) resolve(messages);
+          }
+        });
+      }
+    });
+    assert.deepEqual(results.sort(), ['conflict', 'updated']);
+    assert.equal(office.list(day, day)[0].version, booking.version + 1);
+    assert.equal(
+      f.store.auditLog().filter(row => row.action === 'office.update').length,
+      1,
+    );
+  } finally {
+    await Promise.all(workers.map(worker => worker.terminate()));
     f.close();
   }
 });

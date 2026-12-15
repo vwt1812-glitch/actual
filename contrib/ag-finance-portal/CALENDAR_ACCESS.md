@@ -10,7 +10,7 @@ Beim ersten Anmelden muss die Person ein eigenes Passwort festlegen. Danach star
 
 - Gemeinsamen Kalender, freie Zeiten und Reservierungen ansehen.
 - Eigenen Zeitraum reservieren; Überschneidungen bleiben gesperrt.
-- Eigene Reservierungen stornieren. Andere Personen dürfen nur ihre eigenen Reservierungen ändern; Admins können alle stornieren.
+- Eigene und freigegebene Gruppentermine bearbeiten: Tag, Start-/Endzeit und Anlass ändern oder stornieren. Admins können alle Termine bearbeiten.
 - Eigenes Passwort ändern und abmelden.
 
 Private Kontoumsätze, virtuelle Konten, Belege und Downloads, Jahresberichte, Zuordnungen, Bankimporte, Auditlog sowie Benutzerverwaltung sind serverseitig gesperrt. Die Oberfläche lädt ausschließlich eine minimale eigene Benutzerinformation und Kalenderdaten, keinen Finanzdaten-Snapshot. Die bereits bewusst veröffentlichte Budgetzusammenfassung bleibt unabhängig von der Anmeldung öffentlich.
@@ -30,3 +30,11 @@ Lokale Anlage ist über den getesteten Container ebenfalls möglich: `node src/u
 Der vorbereitete automatische Rückfall des Updates führt diese Sperre vor dem Start der Vorgängerversion aus. Nach Wiederherstellung einer rollenbewussten Version können die Konten einzeln wieder aktiviert werden. Die aktuelle Version behandelt unbekannte Rollen ausdrücklich nicht mehr als Finanzmitglieder. Nach einer Wiederherstellung alter Sicherungen dieselbe Kompatibilitätsprüfung durchführen.
 
 Die Freigabe wird ausschließlich in der privaten Betreiberkonfiguration `calendarCoManagers` als Liste disjunkter Gruppen interner Konto-IDs hinterlegt, nicht im Browser. Echte IDs bleiben außerhalb von GitHub. Die Erstellerzuordnung bestehender Mitarbeiterkonten bleibt erhalten; Änderungen durch einen gemeinsamen Verwalter werden mit dessen eigenem Konto auditiert.
+
+## Gruppentermine bearbeiten
+
+Kalendermitarbeiter können die Termine ihres zugeordneten aktiven Stadtratskontos und weiterer zugehöriger Kalender-Mitarbeiter bearbeiten und stornieren. Bei Hannah und Ernesto umfasst die private gemeinsame Freigabe beide Stadtratskonten und deren Mitarbeiter. Die Stadtratskonten können ihre Gruppentermine ebenfalls bearbeiten. Andere Gruppen bleiben geschützt; dieselbe Standardgruppierung allein erteilt keine Freigabe. Kalenderkonten ohne aktive Zuordnung zu einem Finanzmitglied behalten nur die eigenen Termine.
+
+Beim berechtigten Termin **Bearbeiten** wählen, Datum, Uhrzeit oder Anlass ändern und **Änderungen speichern** drücken. **Bearbeitung abbrechen** verwirft den Entwurf. Vergangene Termine können nicht umgeplant werden. Überschneidungen sind gesperrt; bei einer zwischenzeitlichen Änderung Bearbeitung abbrechen und mit aktuellem Termin erneut öffnen. Die ursprüngliche Besitzerzuordnung bleibt erhalten. Der tatsächliche Bearbeiter wird im Auditlog festgehalten. Bei gelöschter Mitarbeiterzuordnung, deaktiviertem beziehungsweise nicht mehr als Finanzmitglied geführtem zugehörigen Stadtratskonto entfällt der zusätzliche Zugriff sofort; eigene Termine bleiben bearbeitbar, solange der Mitarbeiterzugang selbst aktiv ist.
+
+Diese Freigabe erteilt keine Kontenverwaltung: Mitarbeiter dürfen weiterhin keine weiteren Mitarbeiter anlegen, deaktivieren oder aktivieren und keine privaten Finanzdaten abrufen.
