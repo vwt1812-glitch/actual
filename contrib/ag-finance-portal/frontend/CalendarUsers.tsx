@@ -54,6 +54,12 @@ export function CalendarUsers({
           nutzen. Finanzdaten, Belege und Verwaltung sind serverseitig gesperrt.
         </Trans>
       </p>
+      <p>
+        <Trans>
+          Du kannst deine eigenen Mitarbeiterzugänge verwalten. Admins können
+          alle Mitarbeiterzugänge verwalten.
+        </Trans>
+      </p>
       {error && <p role="alert">{error}</p>}
       <div className="list-filters">
         <label>

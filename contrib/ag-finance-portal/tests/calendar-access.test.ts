@@ -238,15 +238,6 @@ void test('calendar staff may read, reserve and cancel their own slots, but cann
 void test('admins create isolated staff accounts with hashed one-time credentials, force first change, and never expose passwords in logs or lists', async () => {
   const f = await fixture();
   try {
-    const memberCookie = await f.login('Member', 'synthetic-member-password');
-    assert.equal(
-      (
-        await f.request('/api/calendar-users', memberCookie, {
-          name: 'Not allowed',
-        })
-      ).status,
-      403,
-    );
     const adminCookie = await f.login('Admin', 'synthetic-admin-password');
     const response = await f.request('/api/calendar-users', adminCookie, {
       name: 'New calendar user',
@@ -405,6 +396,151 @@ void test('disabling or changing a role revokes sessions immediately, leaves one
       .prepare('UPDATE users SET role=? WHERE id=?')
       .run('unexpected-role', f.staffId);
     assert.throws(() => f.store.users(), /Kontorolle/);
+  } finally {
+    await f.close();
+  }
+});
+
+void test('members provision only calendar users and manage only their own employees even within the same group', async () => {
+  const f = await fixture();
+  try {
+    f.store.addUser(
+      'Same group colleague',
+      'member',
+      'groupD',
+      'synthetic-colleague-password',
+    );
+    const memberCookie = await f.login('Member', 'synthetic-member-password');
+    const colleagueCookie = await f.login(
+      'Same group colleague',
+      'synthetic-colleague-password',
+    );
+    const adminCookie = await f.login('Admin', 'synthetic-admin-password');
+    const staffCookie = await f.login(
+      'Calendar',
+      'synthetic-calendar-password',
+    );
+    const createdResponse = await f.request(
+      '/api/calendar-users',
+      memberCookie,
+      {
+        name: 'Members helper',
+        role: 'admin',
+        manager: f.admin.id,
+        defaultFund: 'groupD',
+      },
+    );
+    assert.equal(createdResponse.status, 201);
+    const created = await createdResponse.json();
+    assert.equal(
+      f.store.db
+        .prepare('SELECT manager FROM calendar_user_managers WHERE user=?')
+        .get(created.id)!.manager,
+      f.member.id,
+    );
+    const createdUser = f.store.users().find(u => u.id === created.id)!;
+    assert.equal(createdUser.role, 'calendar');
+    assert.equal(createdUser.defaultFund, '');
+    assert.equal(createdUser.mustChangePassword, true);
+    const list = async (cookie: string) =>
+      await (await f.request('/api/calendar-users', cookie)).json();
+    assert.deepEqual(
+      (await list(memberCookie)).map((u: { id: string }) => u.id),
+      [created.id],
+    );
+    assert.deepEqual(await list(colleagueCookie), []);
+    assert.equal((await list(adminCookie)).length, 2);
+    for (const id of [created.id, f.staffId, f.admin.id]) {
+      assert.equal(
+        (
+          await f.request('/api/calendar-users/enabled', colleagueCookie, {
+            id,
+            enabled: false,
+            expectedEnabled: true,
+          })
+        ).status,
+        403,
+      );
+    }
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', memberCookie, {
+          id: f.staffId,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await f.request('/api/users', memberCookie, {
+          id: created.id,
+          role: 'admin',
+          defaultFund: 'groupD',
+        })
+      ).status,
+      403,
+    );
+    const csrf = await fetch(f.base + '/api/calendar-users', {
+      method: 'POST',
+      headers: { Cookie: memberCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'No CSRF' }),
+    });
+    assert.equal(csrf.status, 403);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users', staffCookie, {
+          name: 'No delegation',
+        })
+      ).status,
+      403,
+    );
+    const helperCookie = await f.login(created.name, created.startPassword);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', memberCookie, {
+          id: created.id,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await f.request('/api/state', helperCookie)).status, 401);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', memberCookie, {
+          id: created.id,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', memberCookie, {
+          id: created.id,
+          enabled: true,
+          expectedEnabled: false,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await f.request('/api/state', helperCookie)).status, 401);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', adminCookie, {
+          id: created.id,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(f.store.transactions().length, 1);
+    assert.equal(f.store.documents().length, 1);
   } finally {
     await f.close();
   }

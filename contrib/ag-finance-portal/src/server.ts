@@ -486,22 +486,16 @@ export function portalServer(
         });
         return;
       }
-      if (actor.role !== 'admin') {
-        json(res, { error: 'Adminrechte erforderlich' }, 403);
-        return;
-      }
-      if (path === '/api/audit' && req.method === 'GET') {
-        json(res, store.auditLog());
-        return;
-      }
       if (path === '/api/calendar-users' && req.method === 'GET') {
         json(
           res,
           store.db
             .prepare(
-              "SELECT id,name,enabled FROM users WHERE role='calendar' ORDER BY name,id",
+              actor.role === 'admin'
+                ? "SELECT id,name,enabled FROM users WHERE role='calendar' ORDER BY name,id"
+                : "SELECT u.id,u.name,u.enabled FROM users u JOIN calendar_user_managers m ON m.user=u.id WHERE u.role='calendar' AND m.manager=? ORDER BY u.name,u.id",
             )
-            .all()
+            .all(...(actor.role === 'admin' ? [] : [actor.id]))
             .map(row => ({
               id: String(row.id),
               name: String(row.name),
@@ -528,13 +522,19 @@ export function portalServer(
         }
         const password = randomBytes(24).toString('base64url');
         const hash = await auth.hashPassword(password);
-        if (store.session(token)?.role !== 'admin') {
-          json(res, { error: 'Adminrechte erforderlich' }, 403);
+        if (!['admin', 'member'].includes(store.session(token)?.role || '')) {
+          json(
+            res,
+            { error: 'Kontorechte zur Mitarbeiterverwaltung erforderlich' },
+            403,
+          );
           return;
         }
         const id = store.atomic(() => {
-          if (store.session(token)?.role !== 'admin') {
-            throw new Error('Adminrechte erforderlich');
+          if (!['admin', 'member'].includes(store.session(token)?.role || '')) {
+            throw new Error(
+              'Kontorechte zur Mitarbeiterverwaltung erforderlich',
+            );
           }
           if (store.db.prepare('SELECT id FROM users WHERE name=?').get(name)) {
             throw new Error('Konto: Benutzername ist bereits vergeben');
@@ -551,6 +551,11 @@ export function portalServer(
               'UPDATE users SET email=?,must_change_password=1 WHERE id=?',
             )
             .run(email, created);
+          store.db
+            .prepare(
+              'INSERT INTO calendar_user_managers(user,manager) VALUES(?,?)',
+            )
+            .run(created, actor.id);
           return created;
         });
         // Only this response contains the start password; never store or audit it.
@@ -560,10 +565,31 @@ export function portalServer(
       if (path === '/api/calendar-users/enabled' && req.method === 'POST') {
         const input = JSON.parse((await body(req, 4096)).toString());
         if (
+          typeof input.id !== 'string' ||
           typeof input.enabled !== 'boolean' ||
           typeof input.expectedEnabled !== 'boolean'
         ) {
           throw new Error('Kontoeinstellung prüfen');
+        }
+        const current = store.session(token);
+        const canManage =
+          current?.role === 'admin' ||
+          (current?.role === 'member' &&
+            !!store.db
+              .prepare(
+                'SELECT user FROM calendar_user_managers WHERE user=? AND manager=?',
+              )
+              .get(input.id, current.id));
+        if (!canManage) {
+          json(
+            res,
+            {
+              error:
+                'Dieser Mitarbeiterzugang wird von einem anderen Konto verwaltet.',
+            },
+            403,
+          );
+          return;
         }
         store.atomic(() => {
           const target = store.db
@@ -571,6 +597,9 @@ export function portalServer(
             .get(input.id);
           if (!target || !!target.enabled !== input.expectedEnabled) {
             throw new Error('Konflikt: Mitarbeiterkonto neu laden');
+          }
+          if (input.enabled && !target.enabled && store.users().length >= 20) {
+            throw new Error('Maximal zwanzig aktive Konten');
           }
           store.db
             .prepare('UPDATE users SET enabled=? WHERE id=?')
@@ -584,6 +613,14 @@ export function portalServer(
           });
         });
         json(res, { ok: true });
+        return;
+      }
+      if (actor.role !== 'admin') {
+        json(res, { error: 'Adminrechte erforderlich' }, 403);
+        return;
+      }
+      if (path === '/api/audit' && req.method === 'GET') {
+        json(res, store.auditLog());
         return;
       }
       if (path === '/api/bank-opening-balance' && req.method === 'POST') {

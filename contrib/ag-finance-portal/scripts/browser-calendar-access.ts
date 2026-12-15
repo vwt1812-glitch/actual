@@ -17,6 +17,12 @@ const config = JSON.parse(
 const store = createStore(join(dir, 'db.sqlite'), config);
 store.addUser('Admin', 'admin', 'groupD', 'synthetic-admin-password');
 const admin = store.users()[0];
+store.addUser(
+  'Council member',
+  'member',
+  'groupD',
+  'synthetic-member-password',
+);
 store.importTransactions('synthetic', [
   {
     id: 'secret-payment',
@@ -50,8 +56,11 @@ async function login(target: typeof page, name: string, password: string) {
   await target.getByRole('button', { name: 'Anmelden', exact: true }).click();
 }
 try {
-  await login(page, 'Admin', 'synthetic-admin-password');
-  await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
+  await login(page, 'Council member', 'synthetic-member-password');
+  await expect(
+    page.getByRole('button', { name: 'Verwaltung', exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bürokalender', exact: true }).click();
   await page
     .getByLabel('Benutzername für Mitarbeiterzugang')
     .fill('Office helper');
@@ -180,9 +189,9 @@ try {
   assert.equal(denied.status(), 403);
   const adminPage = await browser.newPage();
   adminPage.on('pageerror', error => errors.push(error.message));
-  await login(adminPage, 'Admin', 'synthetic-admin-password');
+  await login(adminPage, 'Council member', 'synthetic-member-password');
   await adminPage
-    .getByRole('button', { name: 'Verwaltung', exact: true })
+    .getByRole('button', { name: 'Bürokalender', exact: true })
     .click();
   const staffRow = adminPage
     .locator('.user')
@@ -206,7 +215,7 @@ try {
   assert.equal(store.documents().length, 1);
   assert.deepEqual(errors, []);
   console.log(
-    'Calendar-only UI passed: admin provisioning, mandatory first password change, isolated network/data, booking, cancellation, disable/re-enable and mobile layout.',
+    'Calendar-only UI passed: member provisioning and own-employee management, mandatory first password change, isolated network/data, booking, cancellation, disable/re-enable and mobile layout.',
   );
 } finally {
   await browser.close();

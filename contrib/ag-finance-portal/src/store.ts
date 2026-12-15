@@ -64,6 +64,7 @@ export function createStore(
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, role TEXT NOT NULL, fund TEXT NOT NULL, password TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user TEXT REFERENCES users(id), expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS calendar_user_managers(user TEXT PRIMARY KEY REFERENCES users(id),manager TEXT NOT NULL REFERENCES users(id));
     CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, owner TEXT REFERENCES users(id), name TEXT NOT NULL, mime TEXT NOT NULL, hash TEXT UNIQUE NOT NULL, blob BLOB NOT NULL, fields TEXT NOT NULL DEFAULT '{}', assignment TEXT, version INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL DEFAULT 'pending', error TEXT, text TEXT NOT NULL DEFAULT '', published TEXT);
     CREATE TABLE IF NOT EXISTS transactions(id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS grant_payments(transaction_id TEXT PRIMARY KEY REFERENCES transactions(id), period TEXT NOT NULL);

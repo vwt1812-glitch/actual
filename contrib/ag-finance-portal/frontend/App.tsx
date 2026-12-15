@@ -12,6 +12,7 @@ import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
 import { BatchPayment } from './BatchPayment.tsx';
 import { CalendarPortal } from './CalendarPortal.tsx';
+import { CalendarUsers } from './CalendarUsers.tsx';
 import { CostNote, CostOptions } from './CostOptions.tsx';
 import { DirectExpense } from './DirectExpense.tsx';
 import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
@@ -1015,7 +1016,10 @@ export function App() {
           <Admin state={state} busy={busy} run={run} />
         )}
         {page === 'office' && (
-          <OfficeCalendar user={state.user} refreshKey={state} />
+          <>
+            <OfficeCalendar user={state.user} refreshKey={state} />
+            <CalendarUsers busy={busy} refreshKey={state} run={run} />
+          </>
         )}
       </main>
       <footer>

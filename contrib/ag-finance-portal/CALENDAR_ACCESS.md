@@ -2,7 +2,7 @@
 
 ## Anlegen
 
-Als Admin **Verwaltung → Mitarbeiterzugänge · nur Bürokalender** öffnen. Einen persönlichen Benutzernamen und optional eine Adresse für die spätere Passwortwiederherstellung eintragen. Das Portal erzeugt ein zufälliges Startpasswort und zeigt es ausschließlich in der Antwort zur Kontoanlage an. Es wird nicht im Klartext gespeichert oder auditiert. Das Startpasswort vertraulich an genau diese Person übergeben und anschließend ausblenden. Es wird keine automatische Einladungsmail versendet. SMTP muss für E-Mail-Wiederherstellung separat eingerichtet sein.
+Mit dem persönlichen Stadtrats-/Finanzkonto **Bürokalender → Mitarbeiterzugänge · nur Bürokalender** öffnen. Admins können denselben Bereich auch unter Verwaltung öffnen. Einen persönlichen Benutzernamen und optional eine Adresse für die spätere Passwortwiederherstellung eintragen. Das Portal erzeugt ein zufälliges Startpasswort und zeigt es ausschließlich in der Antwort zur Kontoanlage an. Es wird nicht im Klartext gespeichert oder auditiert. Das Startpasswort vertraulich an genau diese Person übergeben und anschließend ausblenden. Es wird keine automatische Einladungsmail versendet. SMTP muss für E-Mail-Wiederherstellung separat eingerichtet sein.
 
 Beim ersten Anmelden muss die Person ein eigenes Passwort festlegen. Danach startet direkt der Bürokalender. Eine Gruppierung wird dem Kalenderkonto nicht zugewiesen. Es werden bei der Bereitstellung dieser Funktion keine echten Mitarbeiterkonten vorab angelegt.
 
@@ -17,7 +17,7 @@ Private Kontoumsätze, virtuelle Konten, Belege und Downloads, Jahresberichte, Z
 
 ## Deaktivieren und Rollenänderung
 
-In derselben Verwaltung kann ein Zugang deaktiviert und wieder aktiviert werden. Deaktivieren beendet alle Sitzungen und entfernt bestehende Passwort-Reset-Tokens. Frühere Reservierungen und deren Auditspur bleiben erhalten; nötige Stornierungen nimmt ein Admin vor. Keine Sammelkonten für mehrere Mitarbeiter verwenden.
+Jedes Stadtrats-/Finanzkonto sieht und verwaltet ausschließlich die selbst angelegten Mitarbeiterzugänge; dies gilt auch innerhalb derselben Gruppierung. Admins können alle Zugänge verwalten. Die persönliche Zuordnung wird serverseitig bei der Anlage festgelegt und kann nicht über Formulare oder API-Eingaben auf jemand anderen gesetzt werden. Bereits durch Admins oder lokal angelegte Kalenderkonten bleiben ausschließlich durch Admins verwaltbar. In derselben Verwaltung kann ein eigener Zugang deaktiviert und wieder aktiviert werden. Deaktivieren beendet alle Sitzungen und entfernt bestehende Passwort-Reset-Tokens. Frühere Reservierungen und deren Auditspur bleiben erhalten; nötige Stornierungen nimmt ein Admin vor. Keine Sammelkonten für mehrere Mitarbeiter verwenden.
 
 Bestehende Finanzkonten können in der Rollenverwaltung auf **Mitarbeit · nur Bürokalender** herabgestuft werden. Dabei werden bestehende Sitzungen beendet und die Gruppenzuordnung entfernt. Mindestens ein Admin muss erhalten bleiben. Eine neue Anmeldung mit der Kalenderrolle gewährt auch bei Kenntnis alter Beleg-URLs keinen privaten Finanzzugriff.
 
