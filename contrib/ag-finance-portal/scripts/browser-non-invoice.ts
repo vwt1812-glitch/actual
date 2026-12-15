@@ -22,6 +22,12 @@ config.costTags.push({
 });
 const store = createStore(join(dir, 'db.sqlite'), config);
 store.addUser('Example', 'member', 'groupD', 'synthetic-browser-password');
+store.addUser(
+  'Admin',
+  'admin',
+  'agGeneral',
+  'synthetic-admin-browser-password',
+);
 store.importTransactions('synthetic', [
   {
     id: 'salary-dec',
@@ -151,6 +157,76 @@ try {
   assert.equal(store.transactions().length, 2);
   assert.equal(store.documents().length, 0);
   assert.equal(store.accounts(2026).accounts[3].spentCents, 0);
+  const adminPage = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  adminPage.on('pageerror', error => errors.push(error.message));
+  await adminPage.goto(origin);
+  await adminPage.getByLabel('Benutzername').fill('Admin');
+  await adminPage
+    .getByLabel('Passwort', { exact: true })
+    .fill('synthetic-admin-browser-password');
+  await adminPage
+    .getByRole('button', { name: 'Anmelden', exact: true })
+    .click();
+  await adminPage
+    .getByRole('button', { name: 'Kontoumsätze', exact: true })
+    .click();
+  const adminPayment = adminPage
+    .locator('.ledger > article')
+    .filter({ hasText: 'Personal Dezember' });
+  await adminPayment
+    .locator('summary')
+    .filter({ hasText: 'Ohne neue Rechnung zuordnen' })
+    .click();
+  await adminPayment.getByLabel('Bestehende Grundlage').selectOption('new');
+  await expect(
+    adminPayment.getByLabel('Gruppierung', { exact: true }),
+  ).toHaveValue('');
+  await adminPayment.getByLabel('Kurze Bezeichnung').fill('Admin Referenz SIM');
+  await adminPayment
+    .getByLabel('Vertrags-/Beschlussreferenz und Aufbewahrungsort')
+    .fill('SIM, externes geschütztes Archiv');
+  await expect(
+    adminPayment.getByRole('button', {
+      name: 'Grundlage speichern',
+      exact: true,
+    }),
+  ).toBeDisabled();
+  await adminPayment
+    .getByLabel('Gruppierung', { exact: true })
+    .selectOption('groupA');
+  await adminPayment
+    .getByRole('button', { name: 'Grundlage speichern', exact: true })
+    .click();
+  await expect(
+    adminPayment.getByLabel('Leistungs-/Abrechnungsmonat'),
+  ).toBeVisible();
+  assert(store.expenseBases().some(row => row.fund === 'groupA'));
+  await adminPage.close();
+  await december
+    .locator('summary')
+    .filter({ hasText: 'Ohne neue Rechnung zuordnen' })
+    .click();
+  await december
+    .getByLabel('Bestehende Grundlage')
+    .selectOption(store.expenseBases().find(row => row.fund === 'groupD')!.id);
+  await december
+    .getByLabel('Positivlisten-Kategorie')
+    .selectOption('mw-personal');
+  await december
+    .getByLabel('Abrechnungs-/Tätigkeitsnachweis: Referenz und Zahlungsgrund')
+    .fill('Nachweis SIM nach ausdrücklicher Korrektur neu zugeordnet');
+  await december
+    .getByRole('button', {
+      name: 'Zahlung ohne Rechnung der Gruppierung zuordnen',
+      exact: true,
+    })
+    .click();
+  await expect(
+    december.getByLabel('Diese Zuordnung aufheben; Bankumsatz bleibt erhalten'),
+  ).not.toBeChecked();
+  assert.equal(store.accounts(2026).accounts[3].spentCents, 12345);
   assert.deepEqual(errors, []);
   console.log(
     'Non-invoice UI passed: contract creation/reuse, classification, monthly references, group debit, correction and 320/390/1280px layout.',

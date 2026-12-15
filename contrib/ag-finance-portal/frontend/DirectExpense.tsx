@@ -22,7 +22,13 @@ export function DirectExpense({
 }) {
   const [basisId, setBasisId] = useState('');
   const [kind, setKind] = useState<ExpenseBasis['kind']>('payroll');
-  const [fund, setFund] = useState(state.user.defaultFund);
+  const [fund, setFund] = useState(
+    state.config.funds
+      .slice(0, 4)
+      .some(row => row.key === state.user.defaultFund)
+      ? state.user.defaultFund
+      : '',
+  );
   const [label, setLabel] = useState('');
   const [reference, setReference] = useState('');
   const [from, setFrom] = useState(transaction.date.slice(0, 7) + '-01');
@@ -168,9 +174,13 @@ export function DirectExpense({
             <label>
               <Trans>Gruppierung</Trans>
               <select
+                aria-label={t('Gruppierung')}
                 value={fund}
                 onChange={event => setFund(event.target.value)}
               >
+                <option value="">
+                  <Trans>Gruppierung wählen</Trans>
+                </option>
                 {state.config.funds
                   .slice(0, 4)
                   .filter(
@@ -221,6 +231,7 @@ export function DirectExpense({
           <button
             disabled={
               busy ||
+              !fund ||
               label.trim().length < 3 ||
               reference.trim().length < 5 ||
               !from

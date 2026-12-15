@@ -924,6 +924,11 @@ export function App() {
                     </strong>
                     {transaction.amountCents < 0 && (
                       <DirectExpense
+                        key={
+                          state.directExpenses.find(
+                            row => row.transactionId === transaction.id,
+                          )?.id || transaction.id
+                        }
                         state={state}
                         transaction={transaction}
                         run={run}
