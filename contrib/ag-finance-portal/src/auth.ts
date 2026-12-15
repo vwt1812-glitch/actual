@@ -248,6 +248,8 @@ export function authentication(
     });
   }
   return {
+    hashPassword: (password: string) =>
+      bounded(() => passwordHashAsync(password)),
     login,
     changePassword,
     requestReset,

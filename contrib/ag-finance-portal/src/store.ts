@@ -122,10 +122,13 @@ export function createStore(
     );
   }
   function user(row: Row): User {
+    if (!['admin', 'member', 'calendar'].includes(String(row.role))) {
+      throw new Error('Kontorolle prüfen');
+    }
     return {
       id: String(row.id),
       name: String(row.name),
-      role: row.role === 'admin' ? 'admin' : 'member',
+      role: row.role as User['role'],
       defaultFund: String(row.fund),
       mustChangePassword: !!row.must_change_password,
     };
@@ -140,15 +143,24 @@ export function createStore(
     password: string,
     actor = 'setup',
   ) {
+    return addUserHash(name, role, fund, passwordHash(password), actor);
+  }
+  function addUserHash(
+    name: string,
+    role: User['role'],
+    fund: string,
+    hash: string,
+    actor = 'setup',
+  ) {
     if (
       !name ||
       name.length > 80 ||
-      !config.funds.some(f => f.key === fund) ||
-      !['admin', 'member'].includes(role)
+      (role !== 'calendar' && !config.funds.some(f => f.key === fund)) ||
+      !['admin', 'member', 'calendar'].includes(role) ||
+      !/^s2:[a-f0-9]{32}:[a-f0-9]{128}$/.test(hash)
     ) {
       throw new Error('Benutzerdaten prüfen');
     }
-    const hash = passwordHash(password);
     return atomic(() => {
       if (users().length >= 20) {
         throw new Error('Maximal zwanzig aktive Konten');
@@ -156,8 +168,12 @@ export function createStore(
       const id = randomUUID();
       db.prepare(
         'INSERT INTO users(id,name,role,fund,password) VALUES(?,?,?,?,?)',
-      ).run(id, name, role, fund, hash);
-      audit(actor, 'user.create', id, { name, role, fund });
+      ).run(id, name, role, role === 'calendar' ? '' : fund, hash);
+      audit(actor, 'user.create', id, {
+        name,
+        role,
+        fund: role === 'calendar' ? '' : fund,
+      });
       return id;
     });
   }
@@ -722,7 +738,7 @@ export function createStore(
       directExpenses,
       expenseBases: expenses.bases(),
       links: allLinks,
-      users: users(),
+      users: users().filter(row => row.role !== 'calendar'),
       config: {
         testMode: config.testMode === true,
         actualConfigured: !!config.actual,
@@ -1392,6 +1408,7 @@ export function createStore(
     audit,
     users,
     addUser,
+    addUserHash,
     login,
     session,
     logout: (token: string) =>

@@ -10,12 +10,25 @@ const [action, name, role, fund] = process.argv.slice(2);
 if (
   action === 'add' &&
   name &&
-  (role === 'admin' || role === 'member') &&
-  fund
+  (role === 'admin' || role === 'member' || role === 'calendar') &&
+  (fund || role === 'calendar')
 ) {
   let password = '';
   for await (const chunk of process.stdin) password += chunk;
-  const id = store.addUser(name, role, fund, password.replace(/\r?\n$/, ''));
+  const id = store.addUser(
+    name,
+    role,
+    role === 'calendar' ? '' : fund,
+    password.replace(/\r?\n$/, ''),
+  );
+  if (role === 'calendar') {
+    authentication(store, {
+      origin: process.env.PORTAL_ORIGIN || 'https://budget.rpiblog.de',
+    });
+    store.db
+      .prepare('UPDATE users SET must_change_password=1 WHERE id=?')
+      .run(id);
+  }
   console.log(`Konto angelegt: ${id}`);
 } else if (action === 'password' && name) {
   authentication(store, {
@@ -44,7 +57,7 @@ if (
   console.log(JSON.stringify(store.users(), null, 2));
 } else {
   throw new Error(
-    'Passwort über stdin: npm run users -- add NAME admin|member GRUPPENSCHLÜSSEL',
+    'Passwort über stdin: npm run users -- add NAME admin|member GRUPPENSCHLÜSSEL oder add NAME calendar',
   );
 }
 store.db.close();

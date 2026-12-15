@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Trans } from 'react-i18next';
 
 import { BankFileUpload } from './BankFileUpload.tsx';
+import { CalendarUsers } from './CalendarUsers.tsx';
 import { Financing } from './Financing.tsx';
 import { Repayments } from './Repayments.tsx';
 import { api, euro } from './shared.ts';
@@ -24,6 +25,7 @@ export function Admin({
       <BankFileUpload state={state} busy={busy} run={run} />
       <Financing state={state} busy={busy} run={run} />
       <Repayments state={state} busy={busy} run={run} />
+      <CalendarUsers busy={busy} refreshKey={state} run={run} />
       {state.config.actualConfigured && (
         <section>
           <h2>

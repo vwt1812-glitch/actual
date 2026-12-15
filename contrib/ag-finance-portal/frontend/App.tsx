@@ -11,6 +11,7 @@ import { newestTransactionsFirst } from '../src/transaction-order.ts';
 import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
 import { BatchPayment } from './BatchPayment.tsx';
+import { CalendarPortal } from './CalendarPortal.tsx';
 import { CostNote, CostOptions } from './CostOptions.tsx';
 import { DirectExpense } from './DirectExpense.tsx';
 import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
@@ -199,10 +200,10 @@ export function App() {
     return (
       <main className="login">
         <h1>
-          <Trans>Bunte AG · Finanzen</Trans>
+          <Trans>Bunte AG · Portal</Trans>
         </h1>
         <p>
-          <Trans>Belege sammeln. Gemeinsam den Überblick behalten.</Trans>
+          <Trans>Mit deinem persönlichen Zugang anmelden.</Trans>
         </p>
         <form onSubmit={login}>
           <label>
@@ -242,8 +243,7 @@ export function App() {
         </h1>
         <p>
           <Trans>
-            Bitte ersetze dein Startpasswort, bevor du auf Finanzdaten
-            zugreifst.
+            Bitte ersetze dein Startpasswort, bevor du das Portal nutzt.
           </Trans>
         </p>
         <PasswordSettings onChanged={passwordChanged} />
@@ -259,6 +259,17 @@ export function App() {
           <Trans>Abmelden</Trans>
         </button>
       </main>
+    );
+  }
+  if (state.user.role === 'calendar') {
+    return (
+      <CalendarPortal
+        user={state.user}
+        onSessionEnded={message => {
+          passwordChanged();
+          setNotice(message || '');
+        }}
+      />
     );
   }
   const visible = state.documents.filter(d => {

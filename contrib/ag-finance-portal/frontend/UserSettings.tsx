@@ -33,18 +33,23 @@ export function UserSettings({
           <option value="admin">
             <Trans>Administrator</Trans>
           </option>
+          <option value="calendar">
+            <Trans>Mitarbeit · nur Bürokalender</Trans>
+          </option>
         </select>
       </label>
-      <label>
-        <Trans>Standardgruppierung</Trans>
-        <select value={fund} onChange={e => setFund(e.target.value)}>
-          {state.config.funds.map(f => (
-            <option value={f.key} key={f.key}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {role !== 'calendar' && (
+        <label>
+          <Trans>Standardgruppierung</Trans>
+          <select value={fund} onChange={e => setFund(e.target.value)}>
+            {state.config.funds.map(f => (
+              <option value={f.key} key={f.key}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <button
         className="quiet"
         disabled={busy}

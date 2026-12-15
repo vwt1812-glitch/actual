@@ -224,3 +224,7 @@ Der Jahresbericht enthält die Einzelrechnungsnummern und Beträge mit Seitenbez
 ## Personalzahlungen und Aufwandsentschädigungen
 
 Unter **Kontoumsätze → Ohne neue Rechnung zuordnen** lassen sich tatsächliche Auszahlungen einer Gruppierung mit wiederverwendbarer Vertrags-/Beschlussreferenz und monatlichem Nachweisvermerk zuordnen. Es werden keine Ersatzrechnungen erstellt. Die Förderprüfung bleibt offen; Details zu Voraussetzungen, Grenzen und den geprüften Quellen stehen in [NON_INVOICE.md](NON_INVOICE.md).
+
+## Mitarbeiterzugänge
+
+Admins können unter **Verwaltung → Mitarbeiterzugänge · nur Bürokalender** persönliche Kalenderkonten anlegen und deaktivieren. Diese erhalten keinen privaten Finanzzugriff. Einrichtung, Passwortwechsel und die zwingende Sicherheitssperre vor einer Rückkehr zu älterer Software stehen in [CALENDAR_ACCESS.md](CALENDAR_ACCESS.md).

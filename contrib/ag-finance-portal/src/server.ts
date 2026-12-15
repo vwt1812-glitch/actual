@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -220,6 +221,29 @@ export function portalServer(
         json(res, { error: 'Bitte anmelden' }, 401);
         return;
       }
+      // Deny by default before any financial route or snapshot is evaluated.
+      if (
+        actor.role === 'calendar' &&
+        ![
+          'GET /api/state',
+          'GET /api/account',
+          'POST /api/logout',
+          'POST /api/password/change',
+          'GET /api/office',
+          'POST /api/office/reserve',
+          'POST /api/office/cancel',
+        ].includes(`${req.method} ${path}`)
+      ) {
+        json(
+          res,
+          {
+            error:
+              'Dieser Zugang ist ausschließlich für den Bürokalender freigeschaltet.',
+          },
+          403,
+        );
+        return;
+      }
       if (path === '/api/logout' && req.method === 'POST') {
         store.logout(token);
         res.setHeader(
@@ -234,7 +258,12 @@ export function portalServer(
           json(res, { user: { ...actor, mustChangePassword: true } });
           return;
         }
-        json(res, { ...store.snapshot(), user: actor });
+        json(
+          res,
+          actor.role === 'calendar'
+            ? { user: actor }
+            : { ...store.snapshot(), user: actor },
+        );
         return;
       }
       if (path === '/api/password/change' && req.method === 'POST') {
@@ -465,6 +494,98 @@ export function portalServer(
         json(res, store.auditLog());
         return;
       }
+      if (path === '/api/calendar-users' && req.method === 'GET') {
+        json(
+          res,
+          store.db
+            .prepare(
+              "SELECT id,name,enabled FROM users WHERE role='calendar' ORDER BY name,id",
+            )
+            .all()
+            .map(row => ({
+              id: String(row.id),
+              name: String(row.name),
+              enabled: !!row.enabled,
+            })),
+        );
+        return;
+      }
+      if (path === '/api/calendar-users' && req.method === 'POST') {
+        const input = JSON.parse((await body(req, 4096)).toString());
+        const name = typeof input.name === 'string' ? input.name.trim() : '';
+        const email = typeof input.email === 'string' ? input.email.trim() : '';
+        if (
+          !name ||
+          name.length > 80 ||
+          [...name].some(c => c.charCodeAt(0) < 32) ||
+          email.length > 254 ||
+          (email && !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(email))
+        ) {
+          throw new Error('Kontodaten prüfen');
+        }
+        if (!auth.rate(`calendar-create:${actor.id}`, 6, 3600000)) {
+          throw new Error('Kontoanlage zu oft; bitte später erneut versuchen');
+        }
+        const password = randomBytes(24).toString('base64url');
+        const hash = await auth.hashPassword(password);
+        if (store.session(token)?.role !== 'admin') {
+          json(res, { error: 'Adminrechte erforderlich' }, 403);
+          return;
+        }
+        const id = store.atomic(() => {
+          if (store.session(token)?.role !== 'admin') {
+            throw new Error('Adminrechte erforderlich');
+          }
+          if (store.db.prepare('SELECT id FROM users WHERE name=?').get(name)) {
+            throw new Error('Konto: Benutzername ist bereits vergeben');
+          }
+          const created = store.addUserHash(
+            name,
+            'calendar',
+            '',
+            hash,
+            actor.id,
+          );
+          store.db
+            .prepare(
+              'UPDATE users SET email=?,must_change_password=1 WHERE id=?',
+            )
+            .run(email, created);
+          return created;
+        });
+        // Only this response contains the start password; never store or audit it.
+        json(res, { id, name, startPassword: password }, 201);
+        return;
+      }
+      if (path === '/api/calendar-users/enabled' && req.method === 'POST') {
+        const input = JSON.parse((await body(req, 4096)).toString());
+        if (
+          typeof input.enabled !== 'boolean' ||
+          typeof input.expectedEnabled !== 'boolean'
+        ) {
+          throw new Error('Kontoeinstellung prüfen');
+        }
+        store.atomic(() => {
+          const target = store.db
+            .prepare("SELECT enabled FROM users WHERE id=? AND role='calendar'")
+            .get(input.id);
+          if (!target || !!target.enabled !== input.expectedEnabled) {
+            throw new Error('Konflikt: Mitarbeiterkonto neu laden');
+          }
+          store.db
+            .prepare('UPDATE users SET enabled=? WHERE id=?')
+            .run(Number(input.enabled), input.id);
+          store.db.prepare('DELETE FROM sessions WHERE user=?').run(input.id);
+          store.db
+            .prepare('DELETE FROM password_resets WHERE user=?')
+            .run(input.id);
+          store.audit(actor.id, 'user.calendar-enabled', input.id, {
+            enabled: input.enabled,
+          });
+        });
+        json(res, { ok: true });
+        return;
+      }
       if (path === '/api/bank-opening-balance' && req.method === 'POST') {
         const input = JSON.parse((await body(req)).toString());
         if (typeof input.amount !== 'string') {
@@ -609,8 +730,9 @@ export function portalServer(
         const target = store.users().find(u => u.id === input.id);
         if (!target) throw new Error('Konto nicht gefunden');
         if (
-          !config.funds.some(f => f.key === input.defaultFund) ||
-          !['admin', 'member'].includes(input.role)
+          (input.role !== 'calendar' &&
+            !config.funds.some(f => f.key === input.defaultFund)) ||
+          !['admin', 'member', 'calendar'].includes(input.role)
         ) {
           throw new Error('Kontoeinstellung prüfen');
         }
@@ -624,11 +746,15 @@ export function portalServer(
           }
           store.db
             .prepare('UPDATE users SET role=?,fund=? WHERE id=?')
-            .run(input.role, input.defaultFund, input.id);
+            .run(
+              input.role,
+              input.role === 'calendar' ? '' : input.defaultFund,
+              input.id,
+            );
           store.db.prepare('DELETE FROM sessions WHERE user=?').run(input.id);
           store.audit(actor.id, 'user.update', input.id, {
             role: input.role,
-            defaultFund: input.defaultFund,
+            defaultFund: input.role === 'calendar' ? '' : input.defaultFund,
           });
         });
         json(res, { ok: true });

@@ -1,0 +1,411 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import type { Config } from '../src/domain.ts';
+import { officeDate, shiftOfficeDay } from '../src/office-times.ts';
+import { portalServer } from '../src/server.ts';
+import { createStore } from '../src/store.ts';
+const config = JSON.parse(
+  readFileSync(new URL('../config.example.json', import.meta.url), 'utf8'),
+) as Config;
+const origin = 'http://127.0.0.1';
+async function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'ag-calendar-access-'));
+  const store = createStore(join(dir, 'db.sqlite'), config);
+  store.addUser('Admin', 'admin', 'groupD', 'synthetic-admin-password');
+  store.addUser('Member', 'member', 'groupD', 'synthetic-member-password');
+  const staffId = store.addUser(
+    'Calendar',
+    'calendar',
+    '',
+    'synthetic-calendar-password',
+  );
+  const admin = store.users().find(row => row.name === 'Admin')!;
+  const member = store.users().find(row => row.name === 'Member')!;
+  const document = store.upload(
+    admin,
+    'private-finance.pdf',
+    Buffer.from('%PDF-1.4 PRIVATE-FINANCE-SECRET'),
+  ).id;
+  store.importTransactions('synthetic', [
+    {
+      id: 'secret-payment',
+      date: '2026-12-01',
+      amountCents: -12345,
+      payee: 'PRIVATE-FINANCE-SECRET',
+    },
+  ]);
+  const server = portalServer(store, config, {
+    origin,
+    secure: false,
+    publicDir: 'dist/public',
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}`;
+  async function request(
+    path: string,
+    cookie = '',
+    body?: unknown,
+    method?: string,
+  ) {
+    return fetch(base + path, {
+      method: method || (body === undefined ? 'GET' : 'POST'),
+      headers: {
+        Origin: origin,
+        'x-portal-request': '1',
+        'Content-Type': 'application/json',
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+  async function login(name: string, password: string) {
+    const response = await request('/api/login', '', { name, password });
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+    return response.headers.get('set-cookie')!.split(';')[0];
+  }
+  return {
+    store,
+    server,
+    base,
+    staffId,
+    admin,
+    member,
+    document,
+    request,
+    login,
+    async close() {
+      await new Promise<void>(r => server.close(() => r()));
+      store.db.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+void test('calendar-only access has a minimal bootstrap and denies every financial route and unknown API by default', async () => {
+  const f = await fixture();
+  try {
+    const cookie = await f.login('Calendar', 'synthetic-calendar-password');
+    const snapshot = f.store.snapshot;
+    f.store.snapshot = () => {
+      throw new Error('Financial snapshot must not run for calendar user');
+    };
+    const response = await f.request('/api/state', cookie);
+    assert.equal(response.status, 200);
+    const state = await response.json();
+    assert.deepEqual(Object.keys(state), ['user']);
+    assert.equal(state.user.role, 'calendar');
+    assert.equal(state.user.defaultFund, '');
+    assert(!JSON.stringify(state).includes('PRIVATE-FINANCE'));
+    f.store.snapshot = snapshot;
+    const publicOrAllowed = new Set([
+      '/api/login',
+      '/api/logout',
+      '/api/password-reset/request',
+      '/api/password-reset/confirm',
+      '/api/password/change',
+      '/api/auth-options',
+      '/api/public/budget',
+      '/api/state',
+      '/api/account',
+      '/api/office',
+      '/api/office/reserve',
+      '/api/office/cancel',
+    ]);
+    const source = readFileSync(
+      new URL('../src/server.ts', import.meta.url),
+      'utf8',
+    );
+    const routes = new Set(
+      [...source.matchAll(/path\s*===\s*'([^']+)'/g)]
+        .map(match => match[1])
+        .filter(path => path.startsWith('/api/') && !publicOrAllowed.has(path)),
+    );
+    routes.add(`/api/documents/${f.document}/download`);
+    routes.add('/api/future-finance');
+    assert(routes.size > 20);
+    for (const path of routes) {
+      for (const method of ['GET', 'POST']) {
+        const result = await f.request(
+          path,
+          cookie,
+          method === 'POST' ? {} : undefined,
+          method,
+        );
+        assert.equal(result.status, 403, `${method} ${path}`);
+        assert(
+          !JSON.stringify(await result.json()).includes('PRIVATE-FINANCE'),
+        );
+      }
+    }
+    assert.equal((await f.request('/api/state', cookie, {})).status, 403);
+    assert.equal((await f.request('/api/office/reserve', cookie)).status, 403);
+    const account = await f.request('/api/account', cookie);
+    assert.equal(account.status, 200);
+    assert.equal((await account.json()).name, 'Calendar');
+    assert(!f.store.snapshot().users.some(user => user.id === f.staffId));
+  } finally {
+    await f.close();
+  }
+});
+void test('calendar staff may read, reserve and cancel their own slots, but cannot overwrite other users or bypass CSRF', async () => {
+  const f = await fixture();
+  try {
+    const adminCookie = await f.login('Admin', 'synthetic-admin-password');
+    const staffCookie = await f.login(
+      'Calendar',
+      'synthetic-calendar-password',
+    );
+    const day = shiftOfficeDay(officeDate(), 1);
+    const adminResponse = await f.request('/api/office/reserve', adminCookie, {
+      day,
+      start: '09:00',
+      end: '10:00',
+      title: 'Teamtermin',
+      requestKey: 'synthetic-admin-slot-001',
+    });
+    assert.equal(adminResponse.status, 200);
+    const adminSlot = (await adminResponse.json()).booking;
+    const list = await f.request(
+      `/api/office?from=${day}&to=${day}`,
+      staffCookie,
+    );
+    assert.equal(list.status, 200);
+    assert(
+      (await list.json()).bookings.some(
+        (row: { id: string }) => row.id === adminSlot.id,
+      ),
+    );
+    assert.equal(
+      (
+        await f.request('/api/office/reserve', staffCookie, {
+          day,
+          start: '09:30',
+          end: '10:30',
+          title: 'Conflicting',
+          requestKey: 'synthetic-staff-slot-001',
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await f.request('/api/office/cancel', staffCookie, {
+          id: adminSlot.id,
+          version: adminSlot.version,
+        })
+      ).status,
+      400,
+    );
+    const ownResponse = await f.request('/api/office/reserve', staffCookie, {
+      day,
+      start: '10:00',
+      end: '11:00',
+      title: 'Mitarbeit',
+      requestKey: 'synthetic-staff-slot-002',
+    });
+    assert.equal(ownResponse.status, 200);
+    const own = (await ownResponse.json()).booking;
+    assert.equal(own.owner, f.staffId);
+    const csrf = await fetch(f.base + '/api/office/cancel', {
+      method: 'POST',
+      headers: { Cookie: staffCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: own.id, version: own.version }),
+    });
+    assert.equal(csrf.status, 403);
+    assert.equal(
+      (
+        await f.request('/api/office/cancel', staffCookie, {
+          id: own.id,
+          version: own.version,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(f.store.transactions().length, 1);
+    assert.equal(f.store.documents().length, 1);
+  } finally {
+    await f.close();
+  }
+});
+void test('admins create isolated staff accounts with hashed one-time credentials, force first change, and never expose passwords in logs or lists', async () => {
+  const f = await fixture();
+  try {
+    const memberCookie = await f.login('Member', 'synthetic-member-password');
+    assert.equal(
+      (
+        await f.request('/api/calendar-users', memberCookie, {
+          name: 'Not allowed',
+        })
+      ).status,
+      403,
+    );
+    const adminCookie = await f.login('Admin', 'synthetic-admin-password');
+    const response = await f.request('/api/calendar-users', adminCookie, {
+      name: 'New calendar user',
+      email: 'helper@example.invalid',
+      role: 'admin',
+      defaultFund: 'groupD',
+    });
+    assert.equal(response.status, 201);
+    const created = await response.json();
+    assert.equal(created.startPassword.length, 32);
+    const row = f.store.db
+      .prepare(
+        'SELECT role,fund,password,must_change_password FROM users WHERE id=?',
+      )
+      .get(created.id)!;
+    assert.equal(row.role, 'calendar');
+    assert.equal(row.fund, '');
+    assert.equal(row.must_change_password, 1);
+    assert.notEqual(row.password, created.startPassword);
+    assert.match(String(row.password), /^s2:/);
+    assert(!JSON.stringify(f.store.auditLog()).includes(created.startPassword));
+    const management = await (
+      await f.request('/api/calendar-users', adminCookie)
+    ).json();
+    assert(!JSON.stringify(management).includes(created.startPassword));
+    assert(!JSON.stringify(management).includes('helper@example.invalid'));
+    const firstCookie = await f.login(created.name, created.startPassword);
+    const state = await (await f.request('/api/state', firstCookie)).json();
+    assert.deepEqual(Object.keys(state), ['user']);
+    assert.equal(state.user.mustChangePassword, true);
+    const day = officeDate();
+    assert.equal(
+      (await f.request(`/api/office?from=${day}&to=${day}`, firstCookie))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await f.request('/api/password/change', firstCookie, {
+          currentPassword: created.startPassword,
+          password: 'new-calendar-personal-password',
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await f.request('/api/state', firstCookie)).status, 401);
+    const personalCookie = await f.login(
+      created.name,
+      'new-calendar-personal-password',
+    );
+    assert.equal(
+      (await f.request(`/api/office?from=${day}&to=${day}`, personalCookie))
+        .status,
+      200,
+    );
+    assert.equal(
+      (await f.request('/api/accounts?year=2026', personalCookie)).status,
+      403,
+    );
+  } finally {
+    await f.close();
+  }
+});
+void test('disabling or changing a role revokes sessions immediately, leaves one admin, and cannot be self-escalated', async () => {
+  const f = await fixture();
+  try {
+    const adminCookie = await f.login('Admin', 'synthetic-admin-password');
+    const staffCookie = await f.login(
+      'Calendar',
+      'synthetic-calendar-password',
+    );
+    assert.equal(
+      (
+        await f.request('/api/users', staffCookie, {
+          id: f.staffId,
+          role: 'admin',
+          defaultFund: 'groupD',
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', adminCookie, {
+          id: f.staffId,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await f.request('/api/state', staffCookie)).status, 401);
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', adminCookie, {
+          id: f.staffId,
+          enabled: false,
+          expectedEnabled: true,
+        })
+      ).status,
+      409,
+    );
+    assert(
+      (await (await f.request('/api/calendar-users', adminCookie)).json()).some(
+        (row: { id: string; enabled: boolean }) =>
+          row.id === f.staffId && !row.enabled,
+      ),
+    );
+    assert.equal(
+      (
+        await f.request('/api/calendar-users/enabled', adminCookie, {
+          id: f.staffId,
+          enabled: true,
+          expectedEnabled: false,
+        })
+      ).status,
+      200,
+    );
+    const memberCookie = await f.login('Member', 'synthetic-member-password');
+    assert.equal(
+      (
+        await f.request('/api/users', adminCookie, {
+          id: f.member.id,
+          role: 'calendar',
+          defaultFund: 'groupD',
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await f.request('/api/state', memberCookie)).status, 401);
+    const restricted = await f.login('Member', 'synthetic-member-password');
+    assert.equal(
+      (await f.request('/api/report?year=2026', restricted)).status,
+      403,
+    );
+    assert.equal(
+      (await (await f.request('/api/state', restricted)).json()).user
+        .defaultFund,
+      '',
+    );
+    assert.equal(
+      (
+        await f.request('/api/users', adminCookie, {
+          id: f.admin.id,
+          role: 'calendar',
+          defaultFund: '',
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      f.store.users().find(user => user.id === f.admin.id)!.role,
+      'admin',
+    );
+    f.store.db
+      .prepare('UPDATE users SET role=? WHERE id=?')
+      .run('unexpected-role', f.staffId);
+    assert.throws(() => f.store.users(), /Kontorolle/);
+  } finally {
+    await f.close();
+  }
+});

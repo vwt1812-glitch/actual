@@ -3,7 +3,7 @@ import { invoiceFields } from './extraction.ts';
 export type User = {
   id: string;
   name: string;
-  role: 'admin' | 'member';
+  role: 'admin' | 'member' | 'calendar';
   defaultFund: string;
   mustChangePassword?: boolean;
 };
