@@ -232,3 +232,5 @@ Admins können unter **Verwaltung → Mitarbeiterzugänge · nur Bürokalender**
 Stadtrats-/Finanzkonten können unter **Bürokalender → Mitarbeiterzugänge · nur Bürokalender** eigene Mitarbeiterzugänge anlegen, deaktivieren und reaktivieren. Andere Stadtratskonten erhalten keine Verwaltung über diese Zugänge; Admins behalten die Gesamtverwaltung.
 
 Hannah und Ernesto können die Mitarbeiterzugänge der politbande gemeinsam verwalten. Diese ausdrücklich konfigurierte Ausnahme gibt anderen Konten keine zusätzlichen Verwaltungsrechte.
+
+Die WordPress-Einbindung unter [integrations/wordpress](integrations/wordpress/README.md) stellt das öffentliche Gruppenkonto mit Jahresauswahl, Budgetgrafik und Kostenkategorien dar. Der Abruf erfolgt serverseitig ohne Zugangsdaten und verwendet einen begrenzten Zwischenspeicher. Sie ist auf der internen WordPress-Testseite eingerichtet; am öffentlichen Portal ist dafür keine neue Bereitstellung nötig.
