@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AG-Budget · öffentliche Transparenz
  * Description: Jahresbudget und Ausgaben nach Kostenkategorien aus der öffentlichen AG-Finanzportal-API.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * License: MIT
@@ -11,7 +11,7 @@ namespace AGBudgetTransparency;
 
 defined('ABSPATH') || exit;
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const API_URL = 'https://budget.rpiblog.de/api/public/budget';
 const FIRST_YEAR = 2026;
 const FRESH_SECONDS = 300;
@@ -131,6 +131,11 @@ function render($attributes = []) {
           </select><button type="submit">Anzeigen</button></div>
         </form>
       </header>
+      <div class="agbt-origin">
+        <p><strong>Mein geregelter Anteil am Budget der Bunten AG</strong></p>
+        <p>Als Mitglied der Bunten AG, einer Ausschussgemeinschaft im Nürnberger Stadtrat, kann ich für meine Stadtratsarbeit einen geregelten Anteil am gemeinsamen Arbeitsbudget nutzen. Die Bunte AG besteht aus fünf Stadtratsmitgliedern. Die monatlichen Mittel werden mit <strong>1.000 € je Stadtratsmitglied</strong> verteilt; weitere <strong>368 € stehen für AG Allgemein</strong> zur Verfügung. Zusammen sind das <strong>5.368 € im Monat</strong>.</p>
+        <p>Diese Übersicht zeigt den Anteil von PIRATEN &amp; Humanisten e.V., den ich innerhalb der Bunten AG für meine Arbeit nutzen kann. Es sind zweckgebundene Arbeitsmittel, getrennt von meiner persönlichen Aufwandsentschädigung.</p>
+      </div>
       <?php if (!$result): ?>
         <p class="agbt-message" role="status"><?php echo $valid ? 'Die Budgetdaten sind gerade nicht erreichbar. Bitte später erneut versuchen.' : 'Dieses Förderjahr ist nicht verfügbar. Bitte ein Jahr aus der Auswahl wählen.'; ?></p>
       <?php else:
@@ -159,11 +164,11 @@ function render($attributes = []) {
         <?php if ($result['stale']): ?><p class="agbt-message" role="status">Die Verbindung ist gerade unterbrochen. Gezeigt wird der letzte gespeicherte Stand; die Angaben können inzwischen überholt sein.</p><?php endif; ?>
         <div class="agbt-context">
           <?php if ($income !== null): ?><div><small>Aufwandsentschädigung · monatlich</small><strong><?php echo esc_html(euro($income)); ?></strong><p>Persönliches Einkommen als Stadtrat. Redaktionelle Angabe dieser Website.</p></div><?php endif; ?>
-          <div><small>Arbeitsbudget · monatlich</small><strong><?php echo esc_html(euro($b['monthlyCents'])); ?></strong><p>Zweckgebundene Mittel für die Arbeit unserer Gruppierung.</p></div>
+          <div><small>Mein Anteil am AG-Arbeitsbudget · monatlich</small><strong><?php echo esc_html(euro($b['monthlyCents'])); ?></strong><p>Geregelter Anteil von PIRATEN &amp; Humanisten e.V. innerhalb der Bunten AG.</p></div>
         </div>
         <section class="agbt-overview" aria-label="Jahresbudget im Überblick">
           <div class="agbt-main">
-            <p class="agbt-eyebrow">Virtuelles Gruppenkonto · <?php echo esc_html($year); ?></p>
+            <p class="agbt-eyebrow">Unser Anteil am Budget der Bunten AG · <?php echo esc_html($year); ?></p>
             <p class="agbt-total"><?php echo esc_html(euro($b['creditedCents'])); ?></p>
             <p class="agbt-total-label">dem Förderjahr zugeordnete Zuschüsse</p>
             <dl class="agbt-totals">

@@ -1,7 +1,7 @@
 === AG-Budget · öffentliche Transparenz ===
 Requires at least: 6.4
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: MIT
 
 Jahresbudget, verfügbare Mittel und Ausgaben nach Kostenkategorien aus der öffentlichen AG-Finanzportal-API.
@@ -21,5 +21,7 @@ Besucher stellen keine direkten Anfragen an den Finanzportal-Server. Es werden k
 Deaktivieren stellt die vorherige Shortcodeausgabe wieder her. WordPress-Seiten, Budgetdaten und Portalbuchungen bleiben erhalten.
 
 == Changelog ==
+= 1.0.1 =
+Sichtbare Erklärung der Bunten AG und ihres geregelten Budgets: 1.000 Euro monatlich je Stadtratsmitglied und 368 Euro für AG Allgemein.
 = 1.0.0 =
 Erste Version: Jahresauswahl, Budgetgrafik, Kategoriesummen und Fehlerbehandlung.

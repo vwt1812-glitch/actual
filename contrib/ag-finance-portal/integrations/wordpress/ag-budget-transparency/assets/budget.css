@@ -1,6 +1,9 @@
 .agbt { --agbt-ink:#191a1b; --agbt-accent:#c45400; --agbt-line:#dedbd5; color:var(--agbt-ink); margin:32px 0 56px; font-size:16px; line-height:1.55; }
 .agbt *, .agbt *::before, .agbt *::after { box-sizing:border-box; }
 .agbt p { max-width:none; }
+.agbt-origin { margin:0 0 24px; padding:20px 24px; border-left:3px solid #ff8913; background:#fff8ef; }
+.agbt .agbt-origin p { max-width:85ch; margin:0; font-size:15px; }
+.agbt .agbt-origin p + p { margin-top:10px; }
 .agbt-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:28px; margin:0 0 28px; }
 .agbt .agbt-eyebrow { font-size:12px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; margin:0 0 10px; }
 .agbt h3 { margin:0; max-width:650px; font-size:clamp(28px,3vw,42px); letter-spacing:-.04em; line-height:1.12; }
