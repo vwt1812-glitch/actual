@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { isIP } from 'node:net';
 
 import type { User } from './domain.ts';
+import { normalizeEmail } from './email.ts';
 import { passwordHashAsync, verifyPasswordAsync } from './passwords.ts';
 import { securityEvents } from './security-events.ts';
 import type { SecurityAlert } from './security-events.ts';
@@ -195,6 +196,11 @@ export function authentication(
       )
       .get(name);
     if (!row) return;
+    const email = normalizeEmail(row.email);
+    if (!email) {
+      store.audit('system', 'mail.address-invalid', String(row.id), {});
+      return;
+    }
     const token = randomBytes(32).toString('base64url');
     store.atomic(() => {
       db.prepare('DELETE FROM password_resets WHERE user=? OR expires<?').run(
@@ -208,11 +214,7 @@ export function authentication(
       );
     });
     void options
-      .sendReset(
-        String(row.email),
-        String(row.name),
-        `${options.origin}/#reset=${token}`,
-      )
+      .sendReset(email, String(row.name), `${options.origin}/#reset=${token}`)
       .then(() => {
         // Fragment prevents the token appearing in proxy request logs/referrers.
         store.audit(

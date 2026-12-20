@@ -15,6 +15,7 @@ import { bankAmount } from './bank-files.ts';
 import { loadConfig } from './config.ts';
 import { grantCalendarMonth } from './domain.ts';
 import type { Assignment, Config, Fields } from './domain.ts';
+import { normalizeEmail } from './email.ts';
 import { legacyWorkerPaths, retiredWorkerScript } from './legacy-worker.ts';
 import { resetMailer } from './mail.ts';
 import { officeCalendar } from './office-calendar.ts';
@@ -296,7 +297,7 @@ export function portalServer(
         const row = store.db
           .prepare('SELECT email FROM users WHERE id=?')
           .get(actor.id);
-        const email = String(row?.email || '');
+        const email = normalizeEmail(row?.email) || '';
         json(res, {
           name: actor.name,
           emailHint: email
@@ -528,13 +529,13 @@ export function portalServer(
       if (path === '/api/calendar-users' && req.method === 'POST') {
         const input = JSON.parse((await body(req, 4096)).toString());
         const name = typeof input.name === 'string' ? input.name.trim() : '';
-        const email = typeof input.email === 'string' ? input.email.trim() : '';
+        const optionalEmail = input.email === undefined || input.email === '';
+        const email = optionalEmail ? '' : normalizeEmail(input.email);
         if (
           !name ||
           name.length > 80 ||
           [...name].some(c => c.charCodeAt(0) < 32) ||
-          email.length > 254 ||
-          (email && !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(email))
+          email === null
         ) {
           throw new Error('Kontodaten prüfen');
         }

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 import { authentication } from '../src/auth.ts';
 import { loadConfig } from '../src/config.ts';
+import { normalizeEmail } from '../src/email.ts';
 import { passwordHash } from '../src/passwords.ts';
 import { createStore } from '../src/store.ts';
 
@@ -46,7 +47,7 @@ for (const user of roster) {
     user.name.length > 80 ||
     !['admin', 'member'].includes(user.role) ||
     !config.funds.some(fund => fund.key === user.fund) ||
-    !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(user.email)
+    !normalizeEmail(user.email)
   ) {
     throw new Error('Kontendaten prüfen');
   }
@@ -88,7 +89,7 @@ try {
           entry.name,
           entry.role,
           entry.fund,
-          entry.email.toLowerCase(),
+          normalizeEmail(entry.email)!,
           passwordHash(password),
           id,
         );

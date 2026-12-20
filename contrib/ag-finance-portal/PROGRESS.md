@@ -1,5 +1,11 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Nodemailer und eindeutige E-Mail-Adressen · 20. Dezember 2026 · nicht bereitgestellt
+
+Den zusätzlich bestätigten Mail-Fund lokal behoben: Nodemailer exakt auf 10.6.8 aktualisiert, überflüssiges Typenpaket entfernt, zentrale ASCII-Mailboxprüfung für Anlage, Provisionierung, Absender und Resetversand eingeführt. Ungültige Bestandsadressen erzeugen keine neuen Resetlinks und keinen Versand. Domain kleingeschrieben, Lokalteil erhalten; strukturierter Empfänger und exakter Umschlag. Keine automatische Änderung vorhandener Konten und keine echten Mails.
+
+114 lokale Tests einschließlich sechs neuer Regressionstests, Portal-Build, Typprüfung und Gesamtprojekt-Typprüfung erfolgreich. Alle Mailtests verwenden Speichertransport oder abgefangenen Versand; API und Provisionierung nur temporäre Testdaten. Kein Push oder Live-Update. Befund, Behebung und weiter fehlende Nachweise in [EMAIL_SECURITY.md](EMAIL_SECURITY.md), [LOCAL_SECURITY_REVIEW.md](LOCAL_SECURITY_REVIEW.md) und [SECURITY_EVIDENCE_NEEDED.md](SECURITY_EVIDENCE_NEEDED.md).
+
 ## Lokale Sicherheitsnachbesserung · 20. Dezember 2026 · nicht bereitgestellt
 
 Nach Freigabe des 27-Punkte-Berichts: `.env`-Ausschluss ergänzt, persönliche Raten- und Prozess-/Benutzergrenzen für aufwendige Schnittstellen eingeführt, Sicherheitsereignisse begrenzt und dauerhaft aggregiert sowie Adminwarnungen und strukturierte Servermeldungen ergänzt. Docker-Produktionsmodus ausdrücklich gesetzt. Gemeinsame AG-Leseeinsicht bleibt; Mitarbeiterrechte unverändert. Keine Live-Tests, Serverzugriffe oder Bereitstellung.

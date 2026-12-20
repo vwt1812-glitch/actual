@@ -1,5 +1,7 @@
 # Sicherheitsprüfung des AG-Finanzportals
 
+Zusätzlicher lokaler Fix vom 20.12.2026: Nodemailer 10.6.8, einheitliche strikte E-Mail-Prüfung bei Anlage und Versand sowie ausdrücklich festgelegter SMTP-Umschlag. 114 lokale Tests, Build und Typprüfung erfolgreich. **Nicht bereitgestellt, keine echte Mail versendet.** Details und Grenzen in [EMAIL_SECURITY.md](EMAIL_SECURITY.md).
+
 Lokaler Nachtrag vom 20.12.2026: Die freigegebenen Code-Funde zu `.env`-Ausschluss, aufwendigen Anfragen und Sicherheitsmeldungen wurden lokal behoben; gemeinsames AG-Lesen bleibt erhalten. Produktionsmodus in Docker-Vorlagen ausdrücklich gesetzt. **Nicht bereitgestellt.** Alle 27 aktualisierten Prüfpunkte, Testnachweise und weiterhin unklare Betriebs-/Historienfragen stehen in [LOCAL_SECURITY_REVIEW.md](LOCAL_SECURITY_REVIEW.md). Frühere Aussagen zum Live-Betrieb unten wurden hierfür nicht erneut geprüft.
 
 Stand: 14.12.2026, mit historischem Erstprüfstand vom 12.12.2026 und Nachtrag zur Ressourcenhärtung unten. Dies ist eine Prüfung des Anwendungscodes und der eingerichteten Betriebsumgebung, kein unabhängiger Penetrationstest oder Sicherheitszertifikat.

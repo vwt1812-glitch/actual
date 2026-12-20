@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
 
 import type { ResetMail } from './auth.ts';
+import { normalizeEmail } from './email.ts';
 
 export function resetMailer(
   filename = process.env.PORTAL_SMTP_CONFIG,
@@ -15,11 +16,12 @@ export function resetMailer(
     passwordFile: string;
     from: string;
   };
+  const sender = normalizeEmail(config.from);
   if (
     !config.host ||
     ![465, 587].includes(config.port) ||
     !config.user ||
-    !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(config.from) ||
+    !sender ||
     !config.passwordFile
   ) {
     throw new Error('SMTP-Konfiguration prüfen');
@@ -45,9 +47,12 @@ export function resetMailer(
   return {
     verify: () => transport.verify(),
     send: async (recipient, name, url) => {
+      const address = normalizeEmail(recipient);
+      if (!address) throw new Error('E-Mail-Adresse prüfen');
       await transport.sendMail({
-        from: { name: 'Bunte AG Finanzen', address: config.from },
-        to: recipient,
+        from: { name: 'Bunte AG Finanzen', address: sender },
+        to: { address, name: '' },
+        envelope: { from: sender, to: [address] },
         subject: 'Passwort für das AG-Finanzportal zurücksetzen',
         text: `Für das Konto ${name} wurde ein neues Passwort angefordert.\n\nÖffne diesen Link und wähle ein neues Passwort:\n${url}\n\nDer Link gilt 20 Minuten und kann nur einmal verwendet werden. Wenn du das nicht angefordert hast, kannst du diese Nachricht ignorieren. Dein bisheriges Passwort bleibt gültig.`,
       });
