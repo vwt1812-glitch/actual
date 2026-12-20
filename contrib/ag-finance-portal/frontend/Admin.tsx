@@ -5,6 +5,7 @@ import { BankFileUpload } from './BankFileUpload.tsx';
 import { CalendarUsers } from './CalendarUsers.tsx';
 import { Financing } from './Financing.tsx';
 import { Repayments } from './Repayments.tsx';
+import { SecurityEvents } from './SecurityEvents.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
 import { UserSettings } from './UserSettings.tsx';
@@ -22,6 +23,7 @@ export function Admin({
   const [plan, setPlan] = useState<unknown>(null);
   return (
     <>
+      <SecurityEvents refreshKey={state} />
       <BankFileUpload state={state} busy={busy} run={run} />
       <Financing state={state} busy={busy} run={run} />
       <Repayments state={state} busy={busy} run={run} />

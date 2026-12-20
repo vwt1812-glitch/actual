@@ -20,6 +20,7 @@ COPY --chown=node:node package.json ./
 COPY --chown=node:node positivliste.example.json ./
 RUN mkdir /data && chmod 700 /data && chown node:node /data
 USER node
+ENV NODE_ENV=production
 ENV PORTAL_HOST=0.0.0.0 PORTAL_PORT=5010 PORTAL_DB=/data/portal.sqlite PORTAL_CONFIG=/run/config/config.json ACTUAL_CACHE=/data/actual-cache
 EXPOSE 5010
 HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:5010/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

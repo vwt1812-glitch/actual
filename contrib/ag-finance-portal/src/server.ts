@@ -21,6 +21,8 @@ import { officeCalendar } from './office-calendar.ts';
 import { publicBudgetCache } from './public-budget.ts';
 import { receiptPublisher } from './receipt-api.ts';
 import { annualReport, reportArchive } from './reporting.ts';
+import { resourceLimits } from './resource-limits.ts';
+import type { SecurityAlert } from './security-events.ts';
 import { createStore } from './store.ts';
 import type { Store } from './store.ts';
 import { actualImporter, parseCSV, processOne } from './workers.ts';
@@ -36,6 +38,7 @@ export function portalServer(
     trustedProxy?: string[];
     runImport?: () => Promise<void>;
     bankFiles?: ReturnType<typeof bankFileService>;
+    onSecurityAlert?: (alert: SecurityAlert) => void;
   },
 ) {
   const runImport = options.runImport || actualImporter(store, config),
@@ -43,7 +46,9 @@ export function portalServer(
   const auth = authentication(store, {
     origin: options.origin,
     sendReset: options.sendReset,
+    onSecurityAlert: options.onSecurityAlert,
   });
+  const resources = resourceLimits(auth.rate, auth.security.record);
   const cookieName = options.secure ? '__Host-portal' : 'portal';
   const bankFiles = options.bankFiles || bankFileService(store, config);
   const office = officeCalendar(store, undefined, config);
@@ -305,6 +310,7 @@ export function portalServer(
         json(res, { error: 'Passwort bitte zuerst ändern' }, 403);
         return;
       }
+      if (!resources.begin(actor.id, req, res, path)) return;
       if (path === '/api/office' && req.method === 'GET') {
         json(res, {
           bookings: office.list(
@@ -433,9 +439,11 @@ export function portalServer(
           'Content-Disposition',
           `attachment; filename="AG-Jahresbericht-${report.year}.zip"`,
         );
-        Readable.from(reportArchive(store, report))
-          .on('error', () => res.destroy())
-          .pipe(res);
+        const archive = Readable.from(reportArchive(store, report));
+        const stop = () => archive.destroy();
+        res.once('close', stop);
+        archive.once('close', () => res.removeListener('close', stop));
+        archive.on('error', () => res.destroy()).pipe(res);
         return;
       }
       const download = path.match(/^\/api\/documents\/([\w-]+)\/download$/);
@@ -635,6 +643,10 @@ export function portalServer(
       }
       if (path === '/api/audit' && req.method === 'GET') {
         json(res, store.auditLog());
+        return;
+      }
+      if (path === '/api/security-events' && req.method === 'GET') {
+        json(res, { events: auth.security.list() });
         return;
       }
       if (path === '/api/bank-opening-balance' && req.method === 'POST') {

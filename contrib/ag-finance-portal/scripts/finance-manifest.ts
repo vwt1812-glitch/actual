@@ -20,6 +20,7 @@ const excluded = new Set([
   'audit',
   'jobs',
   'auth_limits',
+  'security_events',
   'password_resets',
   'status',
 ]);

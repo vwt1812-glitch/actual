@@ -13,6 +13,7 @@ services:
     ports: ['127.0.0.1:5010:5010']
     environment:
       TZ: Europe/Berlin
+      NODE_ENV: production
       NODE_OPTIONS: --max-old-space-size=256
       PORTAL_ORIGIN: https://budget.rpiblog.de
       PORTAL_TRUSTED_PROXIES: ${PORTAL_TRUSTED_PROXIES:?explicit trusted proxy IP required}

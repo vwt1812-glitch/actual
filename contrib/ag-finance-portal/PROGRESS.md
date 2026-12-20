@@ -1,5 +1,11 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Lokale Sicherheitsnachbesserung · 20. Dezember 2026 · nicht bereitgestellt
+
+Nach Freigabe des 27-Punkte-Berichts: `.env`-Ausschluss ergänzt, persönliche Raten- und Prozess-/Benutzergrenzen für aufwendige Schnittstellen eingeführt, Sicherheitsereignisse begrenzt und dauerhaft aggregiert sowie Adminwarnungen und strukturierte Servermeldungen ergänzt. Docker-Produktionsmodus ausdrücklich gesetzt. Gemeinsame AG-Leseeinsicht bleibt; Mitarbeiterrechte unverändert. Keine Live-Tests, Serverzugriffe oder Bereitstellung.
+
+108 lokale Tests, Portal-Build, Gesamtprojekt-Typprüfung und Browserprüfung der Adminwarnungen bei 320/390/768/1440 Pixeln bestanden. Finanzdaten-Prüfmanifest ignoriert die neue operative Tabelle. Erweiterter Muster-Scan umfasst 4.503 lokale historische Textobjekte; kein echter Leak bestätigt, jedoch 68.328 fehlende Git-Objekte. Aktuelle CVE-Daten, gesamte WordPress-/Betriebsumgebung, externe Alarmzustellung und Schlüsselverwendungsstand bleiben ausdrücklich unklar. Details: [LOCAL_SECURITY_REVIEW.md](LOCAL_SECURITY_REVIEW.md).
+
 ## Aktivierung der lokalen Testinstanz · 4. Dezember 2026
 
 57 Portaltests, strikter Build, Hauptprojekt-Typprüfung und mobiler Browserablauf erfolgreich. Der Browser prüft inzwischen auch das automatische Nachladen von OCR-Ergebnissen und die Sammelzuordnung zweier Rechnungen mit gesperrtem Bestätigen bei falscher Summe. Echte lokale Text-PDF-, Scan-PDF-, JPEG- und Sparkassen-PDF-Verarbeitung sowie ZIP-Integrität geprüft. Die Transparenzwebsite besteht 17 Tests und wird auf einem separaten Entwicklungsbranch vorbereitet.

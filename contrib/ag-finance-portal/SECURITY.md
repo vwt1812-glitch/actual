@@ -1,5 +1,7 @@
 # Sicherheitsprüfung des AG-Finanzportals
 
+Lokaler Nachtrag vom 20.12.2026: Die freigegebenen Code-Funde zu `.env`-Ausschluss, aufwendigen Anfragen und Sicherheitsmeldungen wurden lokal behoben; gemeinsames AG-Lesen bleibt erhalten. Produktionsmodus in Docker-Vorlagen ausdrücklich gesetzt. **Nicht bereitgestellt.** Alle 27 aktualisierten Prüfpunkte, Testnachweise und weiterhin unklare Betriebs-/Historienfragen stehen in [LOCAL_SECURITY_REVIEW.md](LOCAL_SECURITY_REVIEW.md). Frühere Aussagen zum Live-Betrieb unten wurden hierfür nicht erneut geprüft.
+
 Stand: 14.12.2026, mit historischem Erstprüfstand vom 12.12.2026 und Nachtrag zur Ressourcenhärtung unten. Dies ist eine Prüfung des Anwendungscodes und der eingerichteten Betriebsumgebung, kein unabhängiger Penetrationstest oder Sicherheitszertifikat.
 
 ## Geprüfte Schutzmaßnahmen
