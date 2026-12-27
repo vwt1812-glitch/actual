@@ -273,3 +273,11 @@ Elf isolierte PHP-Prüfungen, PHP-Syntaxprüfung, Code-/Typprüfung sowie realer
 ## WordPress: Herkunft und geregelter AG-Anteil erklärt
 
 Version 1.0.1 ergänzt direkt über der Budgetübersicht eine sichtbare Erklärung: Das Arbeitsbudget steht Lukas als Mitglied der Bunten AG zur Verfügung. Fünf Stadtratsmitglieder erhalten je 1.000 € monatlichen Budgetanteil, zusätzlich stehen 368 € für AG Allgemein bereit; insgesamt 5.368 €. Die Übersicht wird als geregelter Anteil von PIRATEN & Humanisten e.V. bezeichnet. Persönliche Aufwandsentschädigung bleibt getrennt. Nur redaktionelle Darstellung und Styles geändert; API-Abruf und Budgetberechnung bleiben erhalten.
+
+## Freigegebene Sicherheitskorrekturen live · 27.12.2026
+
+Source `598d7396` als Release `20261227-finance-security-1` auf dem Pi aktiviert. Metadaten statt Beleg-BLOBs bei Listen/Summen, Ressourcenlimits und Sicherheitswarnungen, Nodemailer-/E-Mail-Prüfung, Login-Passwortanzeige und Bruttoerkennung sind live. 121 Tests lokal und auf ARM64 bestanden; die zwei Jahresbericht-Kompatibilitätstests benötigten im isolierten Container zusätzlich die schreibgeschützten Nachbardateien und bestanden danach unverändert. Endgültiger Build und synthetische native OCR-Prüfung erfolgreich. HTTPS liefert den exakten Build; private Bereiche erfordern Anmeldung. Details und Rückfall in DEPLOYMENT.md.
+
+Verschlüsselte Sicherungen vor/nach Umschaltung erfolgreich. Finanzdaten, Originalbelege, Verknüpfungen, Konten und Kalenderdaten per privatem Vorher-Nachher-Vergleich unverändert. Gemeinsame AG-Leseeinsicht erhalten. Kein Bankimport, kein neues Produktiv-Testmaterial, kein SMTP aktiviert; WordPress und Actual unverändert.
+
+Zusätzlicher SSH-Schlüsselzugang auf dem HTTPS-Server eingerichtet und in zwei getrennten Verbindungen geprüft, bisheriger Zugang weiterhin funktionsfähig und unverändert. Die globale SSH-Authentifizierung wurde ausdrücklich nicht umgestellt; dieser offene Härtungsschritt ist nicht erledigt.
