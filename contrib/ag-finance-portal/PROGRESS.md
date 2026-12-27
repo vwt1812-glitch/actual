@@ -281,3 +281,7 @@ Source `598d7396` als Release `20261227-finance-security-1` auf dem Pi aktiviert
 Verschlüsselte Sicherungen vor/nach Umschaltung erfolgreich. Finanzdaten, Originalbelege, Verknüpfungen, Konten und Kalenderdaten per privatem Vorher-Nachher-Vergleich unverändert. Gemeinsame AG-Leseeinsicht erhalten. Kein Bankimport, kein neues Produktiv-Testmaterial, kein SMTP aktiviert; WordPress und Actual unverändert.
 
 Zusätzlicher SSH-Schlüsselzugang auf dem HTTPS-Server eingerichtet und in zwei getrennten Verbindungen geprüft, bisheriger Zugang weiterhin funktionsfähig und unverändert. Die globale SSH-Authentifizierung wurde ausdrücklich nicht umgestellt; dieser offene Härtungsschritt ist nicht erledigt.
+
+## SSH-Authentifizierung gehärtet · 27.12.2026
+
+Nach zusätzlicher ausdrücklicher Freigabe Passwort-/Keyboard-Interactive-Anmeldung auf dem HTTPS-Server deaktiviert, Schlüsselzugang und bisheriger Root-Schlüsselzugang erhalten. Vorher/nachher unabhängige Admin-/Root-Verbindungen und sudo geprüft, native Syntax-/24 Match-Prüfungen erfolgreich, unveränderte Tunnel-/Sicherungskonten und Schlüsseldateien bestätigt. Zeitgesteuerter Rückfall vor Aktivierung eingerichtet und erst nach vollständiger Prüfung bestätigt und beendet. Manueller Rückfall geschützt vorbereitet. Kein Pi-/Portal-/nginx-/Finanzdatenupdate. Betriebsnachweis und Grenzen in DEPLOYMENT.md; genaue Wiederherstellungsanleitung und Prüfstände privat außerhalb von Git.

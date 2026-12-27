@@ -89,3 +89,7 @@ Punkt 8 bleibt hinsichtlich tatsächlicher Alarmzustellung offen. Die lokale Fun
 ## Sinnvolle Reihenfolge für die Bereitstellung der Nachweise
 
 Zuerst aktuelle bereinigte HTTPS-/Containerkonfigurationen und WordPress-Versions-/Einstellungsliste. Danach aktuelle Audit-/Paketberichte. Anschließend vollständige Git-Historie und die bloßen Statusbestätigungen zu Alarmen, Startpasswörtern und Sicherungen. Wenn solche Kopien noch nicht vorliegen, wird in dieser Aufgabe nichts vom Server abgeholt und keine Konfiguration verändert.
+
+## Aktualisierter Betriebsnachweis · 27.12.2026
+
+Nach zwischenzeitlich gesondert freigegebenem Portal-Rollout und anschließender ausdrücklicher SSH-Freigabe wurden die entsprechenden Betriebsfragen weiter geprüft. Der SSH-Passwortanmeldungsfund auf dem HTTPS-Server ist behoben: Schlüsselanmeldung einschließlich bisherigem Root-Schlüssel vor/nach Änderung bestätigt, native Syntax-/24 Benutzer-/Adressprüfungen erfolgreich, wirksame Beschränkungen und öffentliche Schlüsseldateien der Tunnel-/Sicherungskonten unverändert. Temporärer automatischer Rückfall vor Aktivierung eingerichtet und erst nach neuen erfolgreichen Verbindungen gestoppt; manueller Rückfall privat vorbereitet. Provider-Rettungskonsole nicht geprüft. Externe Alarmzustellung, SMTP, umfassender Paket-/Historienabgleich und die übrigen zuvor offenen Punkte bleiben dadurch nicht nachgewiesen. Aktuelle Details in DEPLOYMENT.md; ältere Abschnitte dokumentieren den jeweiligen damaligen Prüfstand.
