@@ -1,5 +1,13 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Finanzportal vertieft geprüft, Login und Bruttosummen · 27. Dezember 2026 · nicht bereitgestellt
+
+Gemeinsame AG-Leseeinsicht, Mitarbeitersperren, Eigentümer-Schreibrechte und administrative Finanzwege mit neuen lokalen API-Tests abgesichert. Öffentliche Summen lesen keine Originaldateien und enthalten keine privaten Belegdetails. Berichts-HTML und Archivpfade mit synthetischen Eingaben geprüft.
+
+Login um eine standardmäßig ausgeschaltete Passwortanzeige ergänzt, per Tastatur und mobil bedienbar. Die Erkennung von „Gesamtsumme“ korrigiert die Verwechslung mit „Gesamt netto“; am gezielt nur lesend übernommenen Benutzerbeleg lokal bestätigt, ohne bestehende Korrekturen zu überschreiben. Zusätzlich einen im isolierten Test bestätigten Hänger bei langen OCR-Ziffernfolgen durch begrenzte Geldbetragstokens behoben.
+
+121 lokale Anwendungstests, Build, Typprüfung, Linter und lokaler Browsertest bestanden. SSH-Schlüsselzugang mit gestufter Freigabe und 15-Minuten-Rücknahme separat privat vorbereitet: 16 statische Prüfungen und Shell-Syntaxprüfung bestanden; echter neuer Serverzugang, sudo, systemd-Rollback und nativer sshd bleiben vor einer Freigabe ungeprüft. Keine Serverkonfiguration, kein Bankimport und keine laufenden Beleg-/Kontendaten geändert. Details: [FINANCE_SECURITY_FOLLOWUP.md](FINANCE_SECURITY_FOLLOWUP.md).
+
 ## Nodemailer und eindeutige E-Mail-Adressen · 20. Dezember 2026 · nicht bereitgestellt
 
 Den zusätzlich bestätigten Mail-Fund lokal behoben: Nodemailer exakt auf 10.6.8 aktualisiert, überflüssiges Typenpaket entfernt, zentrale ASCII-Mailboxprüfung für Anlage, Provisionierung, Absender und Resetversand eingeführt. Ungültige Bestandsadressen erzeugen keine neuen Resetlinks und keinen Versand. Domain kleingeschrieben, Lokalteil erhalten; strukturierter Empfänger und exakter Umschlag. Keine automatische Änderung vorhandener Konten und keine echten Mails.

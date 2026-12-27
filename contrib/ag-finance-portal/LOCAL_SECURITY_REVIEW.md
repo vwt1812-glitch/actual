@@ -1,5 +1,7 @@
 # Lokale Nachprüfung und Behebung der Sicherheitsfunde
 
+Fortsetzung vom 27.12.2026: Die aktuelle Finanzportal-Nachprüfung mit 121 bestandenen lokalen Tests, weiteren API-Grenzprüfungen und Parserkorrekturen steht in [FINANCE_SECURITY_FOLLOWUP.md](FINANCE_SECURITY_FOLLOWUP.md). Der nachfolgende 27-Punkte-Bericht beschreibt den früheren Prüfstand; seine Betriebsnachweise werden dadurch nicht zu neuen Live-Tests.
+
 Stand: 20.12.2026. Ausgangsstand: `71070b60`, Branch `puh/ag-finance-automation`.
 Dieser Nachtrag wurde ausschließlich lokal implementiert und getestet. Keine Bereitstellung, kein SSH-Zugriff, kein Bankimport und keine Prüfung gegen das laufende Portal oder die WordPress-Instanz. Frühere Betriebsnachweise sind keine erneute Bestätigung des heutigen Betriebszustands.
 

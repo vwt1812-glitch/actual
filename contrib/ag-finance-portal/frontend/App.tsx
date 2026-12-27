@@ -56,6 +56,7 @@ export function App() {
     return token || '';
   });
   const [forgot, setForgot] = useState(false);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   async function refresh() {
     const next = await api<State>('state');
     setState(next);
@@ -111,6 +112,7 @@ export function App() {
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    setShowLoginPassword(false);
     await run(() =>
       api('login', { name: form.get('name'), password: form.get('password') }),
     );
@@ -215,16 +217,35 @@ export function App() {
             <Trans>Passwort</Trans>
             <input
               name="password"
-              type="password"
+              id="login-password"
+              type={showLoginPassword ? 'text' : 'password'}
               autoComplete="current-password"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
             />
+          </label>
+          <label className="password-visibility">
+            <input
+              type="checkbox"
+              checked={showLoginPassword}
+              onChange={event => setShowLoginPassword(event.target.checked)}
+              aria-controls="login-password"
+            />
+            <Trans>Passwort anzeigen</Trans>
           </label>
           <button disabled={busy}>
             <Trans>Anmelden</Trans>
           </button>
         </form>
-        <button className="quiet" onClick={() => setForgot(true)}>
+        <button
+          className="quiet"
+          onClick={() => {
+            setShowLoginPassword(false);
+            setForgot(true);
+          }}
+        >
           <Trans>Passwort vergessen?</Trans>
         </button>
         {notice && (

@@ -8,22 +8,46 @@ function singleInvoiceFields(text: string): Fields {
       Number(value.slice(decimal + 1))
     );
   };
-  const amountPattern = /\b(?:\d{1,3}(?:[.,]\d{3})+|\d+)[,.]\d{2}\b/g;
+  // Keep the search bounded even for long, malformed OCR digit runs.
+  const moneyToken = String.raw`(?:\d{1,3}(?:[.,]\d{3}){1,4}|\d{1,14})[,.]\d{2}`;
+  const amountPattern = new RegExp(`\\b${moneyToken}\\b`, 'g');
+  const billHeading =
+    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due/i;
+  function excludedAmountLine(line: string) {
+    const gross =
+      /brutto|gross|grand\s+total|amount\s+due|total\s+due|zahlbetrag|endbetrag|(?:inkl\.?|incl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.test(
+        line,
+      );
+    const netMarker =
+      /\b(?:netto|net|subtotal)\b|gesamt[-\s]*netto|nettosumme|zwischensumme|(?:ohne|exkl\.?|excl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.exec(
+        line,
+      );
+    const net = !!netMarker;
+    const heading = billHeading.exec(line);
+    const mixedColumns =
+      !!heading &&
+      heading.index > (netMarker?.index ?? -1) &&
+      [...line.matchAll(amountPattern)].length > 1 &&
+      /ust|mwst|vat|tax/i.test(line);
+    return (
+      (net && !gross && !mixedColumns) ||
+      (/^\s*(?:ust\.?|mwst\.?|mehrwertsteuer|vat|tax)(?:\s|[.:])/i.test(line) &&
+        !gross)
+    );
+  }
   const totals: number[] = [];
   const tableLines = text.split(/\r?\n/);
   for (const [index, line] of tableLines.entries()) {
     if (
-      /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|(?:^|\s)gesamt\s*[:\s]/i.test(
-        line,
-      ) &&
+      (billHeading.test(line) || /(?:^|\s)gesamt\s*[:\s]/i.test(line)) &&
+      (!excludedAmountLine(line) ||
+        (![...line.matchAll(amountPattern)].length &&
+          billHeading.test(line))) &&
       !/ust\.?\s*gesamt|vat\s*total/i.test(line)
     ) {
       const amounts = [...line.matchAll(amountPattern)];
       if (amounts.length) totals.push(money(amounts.at(-1)![0]));
-      const heading =
-        /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|endbetrag|bruttobetrag|grand\s+total|amount\s+due|total\s+due/i.exec(
-          line,
-        );
+      const heading = billHeading.exec(line);
       if (!amounts.length && heading) {
         // Layout-preserving PDF text can put the invoice total below a column
         // heading. Ignore net/tax columns to its left and page numbers to its right.
@@ -40,9 +64,14 @@ function singleInvoiceFields(text: string): Fields {
     }
   }
   if (!totals.length) {
-    for (const match of text.matchAll(
-      /(?:EUR|€)\s*([\d.,]+[,.]\d{2})|([\d.,]+[,.]\d{2})\s*(?:EUR|€)/g,
-    )) {
+    const eligible = tableLines
+      .filter(line => !excludedAmountLine(line))
+      .join('\n');
+    const currencyAmount = new RegExp(
+      `(?:EUR|€)\\s*(${moneyToken})\\b|\\b(${moneyToken})\\s*(?:EUR|€)`,
+      'g',
+    );
+    for (const match of eligible.matchAll(currencyAmount)) {
       const value = match[1] || match[2];
       if (/^(?:\d{1,3}(?:[.,]\d{3})+|\d+)[,.]\d{2}$/.test(value)) {
         totals.push(money(value));

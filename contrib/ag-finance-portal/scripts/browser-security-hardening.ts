@@ -51,15 +51,36 @@ try {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   async function login(name: string) {
+    await page.setViewportSize({ width: 320, height: 900 });
     await page.goto(origin);
+    const passwordInput = page.getByLabel('Passwort', { exact: true });
+    const visibility = page.getByRole('checkbox', {
+      name: 'Passwort anzeigen',
+      exact: true,
+    });
+    await expect(passwordInput).toHaveAttribute('type', 'password');
+    await expect(visibility).not.toBeChecked();
+    await passwordInput.fill(password);
+    await visibility.check();
+    await expect(passwordInput).toHaveAttribute('type', 'text');
+    await expect(passwordInput).toHaveValue(password);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    );
+    await visibility.focus();
+    await visibility.press('Space');
+    await expect(passwordInput).toHaveAttribute('type', 'password');
+    await expect(passwordInput).toHaveValue(password);
     await page.getByLabel('Benutzername').fill(name);
-    await page.getByLabel('Passwort', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Abmelden', exact: true }),
     ).toBeVisible();
   }
   await login('Local admin');
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: 'Verwaltung', exact: true }).click();
   const heading = page.getByRole('heading', {
     name: 'Sicherheitshinweise',
@@ -116,6 +137,7 @@ try {
     JSON.stringify({
       localOnly: true,
       adminWarning: true,
+      loginPasswordVisibility: true,
       privateSubjects: true,
       memberDenied: true,
       mobileWidths: [320, 390, 768, 1440],
