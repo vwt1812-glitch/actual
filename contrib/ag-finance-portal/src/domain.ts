@@ -30,6 +30,9 @@ export type Transaction = Fields & {
   notes?: string;
   account?: string;
   importedId?: string;
+  valueDate?: string;
+  // Display-only rank from the latest confirmed statement; never part of identity.
+  statementOrder?: number;
 };
 export type Assignment = {
   responsible: string;

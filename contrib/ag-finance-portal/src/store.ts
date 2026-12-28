@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import type { BankFile } from './bank-files.ts';
 import {
   candidates,
   cents,
@@ -24,6 +25,7 @@ import { validateBudgetYear, virtualLedger } from './ledger.ts';
 import type { Repayment } from './ledger.ts';
 import { expenseRegister } from './non-invoice.ts';
 import { passwordHash, verifyPassword } from './passwords.ts';
+import { statementPositions } from './statement-order.ts';
 export { passwordHash } from './passwords.ts';
 
 export type Document = {
@@ -434,7 +436,7 @@ export function createStore(
   }
   function transactions(): Transaction[] {
     return db
-      .prepare('SELECT data FROM transactions')
+      .prepare('SELECT data FROM transactions ORDER BY rowid')
       .all()
       .map(r => JSON.parse(String(r.data)));
   }
@@ -708,6 +710,46 @@ export function createStore(
       }
     });
   }
+  let statementOrderCache:
+    | { key: string; positions: Map<string, number> }
+    | undefined;
+  function displayTransactions(rows: Transaction[]): Transaction[] {
+    if (
+      !db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='bank_file_batches'",
+        )
+        .get()
+    ) {
+      return rows;
+    }
+    const batch = db
+      .prepare(
+        "SELECT id,version FROM bank_file_batches WHERE state='committed' ORDER BY created_at DESC,rowid DESC LIMIT 1",
+      )
+      .get();
+    if (!batch) return rows;
+    const key = `${String(batch.id)}:${String(batch.version)}`;
+    if (statementOrderCache?.key !== key) {
+      // Only the latest bounded statement metadata, never its original file BLOB.
+      const data = db
+        .prepare('SELECT data FROM bank_file_batches WHERE id=?')
+        .get(batch.id);
+      statementOrderCache = {
+        key,
+        positions: statementPositions(
+          JSON.parse(String(data?.data)) as BankFile,
+        ),
+      };
+    }
+    const positions = statementOrderCache.positions;
+    return rows.map(row => ({
+      ...row,
+      statementOrder: row.importedId
+        ? positions.get(row.importedId)
+        : undefined,
+    }));
+  }
   function snapshot() {
     const docs = documents(),
       txs = transactions(),
@@ -735,7 +777,7 @@ export function createStore(
         )
         .all()
         .map(row => ({ ...document(row), deletedAt: String(row.deletedAt) })),
-      transactions: txs,
+      transactions: displayTransactions(txs),
       directExpenses,
       expenseBases: expenses.bases(),
       links: allLinks,

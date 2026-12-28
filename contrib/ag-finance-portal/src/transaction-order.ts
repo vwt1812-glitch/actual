@@ -26,15 +26,50 @@ export function paymentTimestamp(
   }
   return timestamps.size === 1 ? [...timestamps][0] : undefined;
 }
-export function newestTransactionsFirst(a: Transaction, b: Transaction) {
-  const day = b.date.localeCompare(a.date);
-  if (day) return day;
-  const aTime = paymentTimestamp(a);
-  const bTime = paymentTimestamp(b);
-  if (aTime && bTime) {
-    return bTime.localeCompare(aTime) || b.id.localeCompare(a.id);
+function validDay(value: string | undefined, bookingDay: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value > bookingDay) {
+    return undefined;
   }
-  if (aTime) return -1;
-  if (bTime) return 1;
-  return b.id.localeCompare(a.id);
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+    ? value
+    : undefined;
+}
+export function sortTransactionsNewestFirst(
+  rows: Transaction[],
+): Transaction[] {
+  const decorated = rows.map((row, index) => {
+    const time = paymentTimestamp(row);
+    const day =
+      time?.slice(0, 10) || validDay(row.valueDate, row.date) || row.date;
+    return { row, index, time, day, group: `${row.date}/${day}` };
+  });
+  const completeTimes = new Map<string, boolean>();
+  for (const entry of decorated) {
+    completeTimes.set(
+      entry.group,
+      (completeTimes.get(entry.group) ?? true) && !!entry.time,
+    );
+  }
+  return decorated
+    .sort((a, b) => {
+      const date =
+        b.row.date.localeCompare(a.row.date) || b.day.localeCompare(a.day);
+      if (date) return date;
+      if (completeTimes.get(a.group)) {
+        const time = b.time!.localeCompare(a.time!);
+        if (time) return time;
+      }
+      const aRank = a.row.statementOrder;
+      const bRank = b.row.statementOrder;
+      if (Number.isSafeInteger(aRank) && Number.isSafeInteger(bRank)) {
+        return aRank! - bRank! || a.index - b.index;
+      }
+      if (Number.isSafeInteger(aRank)) return -1;
+      if (Number.isSafeInteger(bRank)) return 1;
+      // Unknown clocks retain source order, rather than a random hash-ID order.
+      return a.index - b.index;
+    })
+    .map(entry => entry.row);
 }

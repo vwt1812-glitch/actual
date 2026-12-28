@@ -6,7 +6,7 @@ import { Trans } from 'react-i18next';
 
 import { normalize } from '../src/domain.ts';
 import type { Assignment } from '../src/domain.ts';
-import { newestTransactionsFirst } from '../src/transaction-order.ts';
+import { sortTransactionsNewestFirst } from '../src/transaction-order.ts';
 
 import { Admin } from './Admin.tsx';
 import { BankAccount } from './BankAccount.tsx';
@@ -305,28 +305,28 @@ export function App() {
       ).includes(normalize(receiptQuery))
     );
   });
-  const visibleTransactions = state.transactions
-    .filter(transaction => {
-      const receipts = state.links
-        .filter(link => link.transactionId === transaction.id)
-        .map(
-          link =>
-            state.documents.find(doc => doc.id === link.document)?.name || '',
-        )
-        .join(' ');
-      return (
-        (transactionFilter === 'all' ||
-          (transactionFilter === 'missing'
-            ? state.missing.includes(transaction.id)
-            : transactionFilter === 'expenses'
-              ? transaction.amountCents < 0
-              : transaction.amountCents > 0)) &&
-        normalize(
-          `${transaction.date} ${transaction.payee || ''} ${transaction.notes || ''} ${euro(transaction.amountCents)} ${receipts}`,
-        ).includes(normalize(transactionQuery))
-      );
-    })
-    .sort(newestTransactionsFirst);
+  const visibleTransactions = sortTransactionsNewestFirst(
+    state.transactions,
+  ).filter(transaction => {
+    const receipts = state.links
+      .filter(link => link.transactionId === transaction.id)
+      .map(
+        link =>
+          state.documents.find(doc => doc.id === link.document)?.name || '',
+      )
+      .join(' ');
+    return (
+      (transactionFilter === 'all' ||
+        (transactionFilter === 'missing'
+          ? state.missing.includes(transaction.id)
+          : transactionFilter === 'expenses'
+            ? transaction.amountCents < 0
+            : transaction.amountCents > 0)) &&
+      normalize(
+        `${transaction.date} ${transaction.payee || ''} ${transaction.notes || ''} ${euro(transaction.amountCents)} ${receipts}`,
+      ).includes(normalize(transactionQuery))
+    );
+  });
   async function assign() {
     await run(async () => {
       await api('batch', {

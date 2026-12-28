@@ -285,3 +285,17 @@ Zusätzlicher SSH-Schlüsselzugang auf dem HTTPS-Server eingerichtet und in zwei
 ## SSH-Authentifizierung gehärtet · 27.12.2026
 
 Nach zusätzlicher ausdrücklicher Freigabe Passwort-/Keyboard-Interactive-Anmeldung auf dem HTTPS-Server deaktiviert, Schlüsselzugang und bisheriger Root-Schlüsselzugang erhalten. Vorher/nachher unabhängige Admin-/Root-Verbindungen und sudo geprüft, native Syntax-/24 Match-Prüfungen erfolgreich, unveränderte Tunnel-/Sicherungskonten und Schlüsseldateien bestätigt. Zeitgesteuerter Rückfall vor Aktivierung eingerichtet und erst nach vollständiger Prüfung bestätigt und beendet. Manueller Rückfall geschützt vorbereitet. Kein Pi-/Portal-/nginx-/Finanzdatenupdate. Betriebsnachweis und Grenzen in DEPLOYMENT.md; genaue Wiederherstellungsanleitung und Prüfstände privat außerhalb von Git.
+
+## Sortierung von Bankumsätzen – lokal vorbereitet
+
+Die bisherige Anzeige sortierte innerhalb eines Buchungstags Umsätze ohne erkannte Uhrzeit anhand technischer Hash-IDs. Eindeutige Kartenzahlungszeiten wurden dabei auch dann vorgezogen, wenn ihr Zahlungstag älter war als eine Echtzeitüberweisung ohne Uhrzeit. Wertstellung und Reihenfolge des Bankexports blieben unberücksichtigt.
+
+Die lokale Korrektur lässt das Buchungsdatum vorrangig und berücksichtigt innerhalb desselben Buchungstags den expliziten Zahlungstag oder ein gültiges, nicht späteres Wertstellungsdatum. Sind die Uhrzeiten einer solchen Gruppe vollständig bekannt, werden sie absteigend verglichen. Andernfalls gilt die Reihenfolge des jüngsten bestätigten Bankexports; aufsteigende Exporte werden anhand unterschiedlicher Buchungstage normalisiert. Vorschauen ändern die Reihenfolge nicht. Bei fehlender Quelle bleibt die ausdrücklich stabile ursprüngliche Einfügereihenfolge erhalten, statt zufällige IDs als Uhrzeitersatz zu verwenden. Ohne Bank-Uhrzeit wird keine genaue Ausführungszeit behauptet.
+
+Nur der private Zustand für die Anzeige erhält einen vorübergehenden Positionswert. Es wird maximal die Metadatenstruktur des neuesten bestätigten Exports gelesen, kein Datei-BLOB; Positionen werden je Import-ID/Version zwischengespeichert. Gespeicherte Transaktionen, Buchungs-/Wertstellungsdaten, Beträge, Import-Identitäten, Finanzzuordnungen und Berichte bleiben unverändert. Die Sortierung erfolgt vor dem Suchfilter, damit eine Suche keine andere Ersatzreihenfolge erzeugt.
+
+128 lokale Anwendungstests bestanden, darunter 42 gezielte Import-/Finanzierungs-/Metadaten-/Sortiertests. Neue Fälle prüfen Echtzeitumsätze ohne Uhrzeit, ältere Wertstellungen, ungültige/future Datumsangaben, Mischgruppen ohne zyklische Vergleiche, Export-Richtung und überlappende Importe. Ein Snapshot darf keine Daten schreiben oder Original-BLOBs laden. Ergänzende private Prüfung lesend kopierter Beispiele bestätigte unveränderte IDs, Beträge und Originaldaten. Noch keine Sortierkorrektur auf dem Live-Portal aktiviert.
+
+## Abschließende lokale Paket-/OCR-/Sortierprüfung
+
+129/129 Anwendungstests bestanden; zusätzlich 46 gezielte Tests im endgültigen AMD64-Image und 17 unter lokal emuliertem ARM64. Beide fertigen Images bestehen die sieben Debian-Mindeststände, native PDF-/OCR-Verarbeitung samt Bruttosumme und Doppelrechnung sowie synthetischen Serverstart. Nach einem einmaligen lokalen Tesseract-Zeitlimit wurde die Threadzahl auf einen OCR-Thread begrenzt, ohne Schutzgrenzen zu lockern; drei abschließende AMD64-OCR-Läufe und der ARM64-Lauf bestehen. Anwendungscode nicht live bereitgestellt. Reproduzierbare Prüfung und Grenzen: CONTAINER_SECURITY_UPDATE.md.
