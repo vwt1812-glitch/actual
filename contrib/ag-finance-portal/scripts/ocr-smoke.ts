@@ -56,6 +56,22 @@ function stream(data: Buffer, extra = '') {
     Buffer.from('\nendstream'),
   ]);
 }
+function textDocument(pages: Buffer[]): Buffer {
+  const font = pages.length + 3;
+  return pdf([
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from(
+      `<< /Type /Pages /Kids [${pages.map((_, i) => `${i + 3} 0 R`).join(' ')}] /Count ${pages.length} >>`,
+    ),
+    ...pages.map((_, i) =>
+      Buffer.from(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${font + 1 + i} 0 R >>`,
+      ),
+    ),
+    Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
+    ...pages.map(page => stream(page)),
+  ]);
+}
 const directory = await mkdtemp(join(tmpdir(), 'ag-ocr-smoke-'));
 try {
   const text = Buffer.from(
@@ -77,14 +93,63 @@ try {
     8490,
   );
   const execute = promisify(execFile);
+  const grossPage = Buffer.from(
+    'BT /F1 24 Tf 40 700 Td (Rechnungsnummer: SIM-GROSS) Tj 0 -45 Td (Gesamt netto: 9,15 EUR) Tj 0 -45 Td (Umsatzsteuer: 1,74 EUR) Tj 0 -45 Td (Gesamtsumme: 10,89 EUR) Tj ET',
+  );
+  const grossPDF = textDocument([grossPage]);
+  assert.equal(
+    extractFields(await extractLocal(grossPDF, 'application/pdf')).amountCents,
+    1089,
+  );
+  const grossFile = join(directory, 'gross.pdf');
+  await writeFile(grossFile, grossPDF);
   await execute(
-    'pdftoppm',
+    'pdftocairo',
+    ['-singlefile', '-r', '72', '-png', grossFile, join(directory, 'gross')],
+    { timeout: 30000 },
+  );
+  assert.equal(
+    extractFields(
+      await extractLocal(
+        await readFile(join(directory, 'gross.png')),
+        'image/png',
+      ),
+    ).amountCents,
+    1089,
+  );
+  const combined = textDocument([
+    grossPage,
+    Buffer.from(
+      'BT /F1 24 Tf 40 700 Td (Rechnungsnummer: SIM-SECOND) Tj 0 -45 Td (Gesamtsumme: 20,00 EUR) Tj ET',
+    ),
+  ]);
+  const combinedFields = extractFields(
+    await extractLocal(combined, 'application/pdf'),
+  );
+  assert.equal(combinedFields.invoiceItems?.length, 2);
+  assert.equal(combinedFields.amountCents, 3089);
+  await execute(
+    'pdftocairo',
     ['-singlefile', '-r', '72', '-jpeg', file, join(directory, 'photo')],
     { timeout: 30000 },
   );
   const image = await readFile(join(directory, 'photo.jpg'));
   assert.equal(
     extractFields(await extractLocal(image, 'image/jpeg')).amountCents,
+    8490,
+  );
+  await execute(
+    'pdftocairo',
+    ['-singlefile', '-r', '72', '-png', file, join(directory, 'scan')],
+    { timeout: 30000 },
+  );
+  assert.equal(
+    extractFields(
+      await extractLocal(
+        await readFile(join(directory, 'scan.png')),
+        'image/png',
+      ),
+    ).amountCents,
     8490,
   );
   const scanPDF = pdf([
@@ -122,7 +187,7 @@ try {
   assert.equal(statement.rows.length, 1);
   assert.equal(statement.rows[0].amountCents, -8490);
   console.log(
-    'Lokaler OCR-Smoke-Test bestanden: Text-PDF, JPEG, Scan-PDF und Sparkassen-Umsatz-PDF.',
+    'Lokaler OCR-Smoke-Test bestanden: Text-PDF, JPEG, PNG, Scan-PDF, Bruttosumme, Doppelrechnung und Sparkassen-Umsatz-PDF.',
   );
 } finally {
   await rm(directory, { recursive: true, force: true });

@@ -1,0 +1,14 @@
+{
+  "suite": "bookworm",
+  "reviewedAt": "2026-12-27",
+  "source": "https://security-tracker.debian.org/tracker/data/json",
+  "minimums": {
+    "util-linux": "2.38.1-5+deb12u4",
+    "glibc": "2.36-9+deb12u15",
+    "expat": "2.5.0-1+deb12u6",
+    "pam": "1.5.2-6+deb12u3",
+    "libzstd": "1.5.4+dfsg2-5+deb12u1",
+    "shadow": "1:4.13.1+dfsg1-0+deb12u1",
+    "zlib": "1:1.2.13.dfsg-1+deb12u1"
+  }
+}

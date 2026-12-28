@@ -24,6 +24,14 @@ export function executeOCR(
         killSignal: 'SIGKILL',
         maxBuffer: 2 * 1024 * 1024,
         windowsHide: true,
+        // The isolated OCR service has one CPU. OpenMP oversubscription can
+        // consume its quota waiting on other threads and hit the wall deadline.
+        env: {
+          ...process.env,
+          OMP_THREAD_LIMIT: '1',
+          OMP_NUM_THREADS: '1',
+          OMP_WAIT_POLICY: 'PASSIVE',
+        },
       },
       (error, stdout, stderr) => {
         signal.removeEventListener('abort', cancel);
