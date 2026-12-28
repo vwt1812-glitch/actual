@@ -1,6 +1,8 @@
-# Container-Sicherheitsupdate – lokaler Kandidat
+# Container-Sicherheitsupdate
 
-Dieses Container-Update ist ausschließlich lokal vorbereitet und wurde nicht auf Pi oder HTTPS-Server ausgerollt. Es verändert keine Konten, Belege oder Finanzdaten. Node bleibt auf der bereits geprüften Linie 24.24.0 mit gepinntem Basis-Digest; die Debian-Pakete werden im eigenen Basisstadium aktualisiert.
+**Betriebsstand 28.12.2026:** Nach ausdrücklicher Freigabe ist der geprüfte ARM64-Kandidat zusammen mit der Sortierkorrektur als `20261228-package-sort-1` im Finanzportal aktiv, Source `b0e5ad42`. Das übertragene Image wurde über seine Archivprüfsumme verifiziert; Quellen und gebündelte Oberfläche stimmen mit dem geprüften Stand überein. Paketprüfung, native PDF-/OCR-Verarbeitung und 17 Regressionstests bestanden vor der Umschaltung auf dem Pi ohne Produktionsdaten oder Netzwerk. Sicherungen vor und nach dem Wechsel erfolgreich; Finanzdaten, Originaldateien, Verknüpfungen, Konten und Kalender unverändert bestätigt. HTTPS liefert den exakten Build, beide Dienste sind gesund. Wirksame Kernelgrenzen: 768/512 MiB RAM, jeweils ohne Swap. Einzelheiten und vorbereiteter Rückfall: [DEPLOYMENT.md](DEPLOYMENT.md).
+
+Die folgenden Abschnitte dokumentieren die zuvor getrennt abgeschlossene lokale Vorbereitung und ihre damaligen Grenzen. Node bleibt auf der bereits geprüften Linie 24.24.0 mit gepinntem Basis-Digest; die Debian-Pakete werden im eigenen Basisstadium aktualisiert. Der getrennte Poppler-Herstellerfund bleibt mit Cairo-Gegenmaßnahme offen; das Update ist keine pauschale Sicherheitsfreigabe.
 
 ## Änderung
 

@@ -1,5 +1,13 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Containerupdate und Sortierung live · 28.12.2026
+
+Nach ausdrücklicher Bereitstellungsfreigabe Source `b0e5ad42` als `20261228-package-sort-1` aktiviert, für Portal und getrennten OCR-Dienst. Exakt den lokal geprüften ARM64-Export übernommen, Prüfsumme und Quell-/Buildgleichheit bestätigt; keine abweichende Neuerstellung auf dem Pi. Vor der Umschaltung bestanden dort Paket-Mindeststände, native synthetische PDF-/OCR-Verarbeitung und 17 Regressionstests ohne Produktionsdaten oder Netzverbindung.
+
+Frische verschlüsselte Sicherungen vor und nach dem Wechsel erfolgreich. Privater Vorher-Nachher-Vergleich bestätigt unveränderte Finanzdaten, Originalbelege, Verknüpfungen, Benutzer und Kalender; bestehende Passwortänderungen erhalten. Keine Bankimporte, automatische Zuordnungen oder Testkonten erzeugt. Die Sortierkorrektur verwendet nur Anzeigemetadaten, keine erfundenen Uhrzeiten oder veränderten Import-IDs.
+
+HTTPS liefert die exakt getestete Oberfläche; fünf private Lesewege antworten ohne Sitzung mit 401, öffentliche Aggregatfelder unverändert. Portal und OCR gesund; RAM-Grenzen von 768/512 MiB und jeweils kein Swap direkt im Kernel bestätigt. Ein zehnminütiger automatischer Rückfall war vor der Umschaltung scharf und wurde nach vollständiger Prüfung beendet. Vorherige Version und geschützter manueller Rückfall bleiben verfügbar; dessen Voraussetzungen nochmals ausschließlich lesend geprüft. Keine Datenbankrücksicherung nötig. Actual, WordPress, SSH und HTTPS-Serverkonfiguration unverändert. Betriebsdetails: [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ## Finanzportal vertieft geprüft, Login und Bruttosummen · 27. Dezember 2026 · nicht bereitgestellt
 
 Gemeinsame AG-Leseeinsicht, Mitarbeitersperren, Eigentümer-Schreibrechte und administrative Finanzwege mit neuen lokalen API-Tests abgesichert. Öffentliche Summen lesen keine Originaldateien und enthalten keine privaten Belegdetails. Berichts-HTML und Archivpfade mit synthetischen Eingaben geprüft.
