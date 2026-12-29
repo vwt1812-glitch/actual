@@ -1,12 +1,14 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
-## Vorläufige Admin-Budgetzuordnung und verfügbare Jahresmittel · 28.12.2026
+## Vorläufige Admin-Budgetzuordnung und verfügbare Jahresmittel · 29.12.2026
 
 Eigener Adminweg für gebuchte Auszahlungen mit noch ausstehender Rechnung ergänzt: Verantwortliche Person und Budget, sofortige Belastung im Buchungsjahr, offene Kostenart und fehlender Nachweis, Audit und kontrolliertes Aufheben. Bestehende Belege, Personalzuordnungen, Gebühren und Rückzahlungen sind gegen Doppelbelastung gesperrt. Spätere vollständige Einzel-/Sammelbelege desselben Budgets ersetzen die vorläufige Zuordnung transaktional. Fehlerhafte oder veraltete Auswahl lässt den ursprünglichen Stand erhalten. Keine automatische Förderfreigabe. Die optimistische Umsatzprüfung ignoriert ausschließlich den vorübergehenden Anzeigerang aus der Sortierkorrektur; tatsächliche Änderungen bleiben Konflikte.
 
 Kontenseite ergänzt um verfügbare Jahresmittel nach importierten Auszahlungen und offenen Belegreservierungen; unzugeordnete Auszahlungen werden im Gesamtwert vorsorglich abgezogen. Bestätigte Zuschüsse für spätere Budgetjahre separat, unabhängig vom Bankbuchungsjahr. Bankkontostand und Finanzierungsmodell unverändert.
 
-134 lokale Anwendungstests einschließlich neuer Rechte-, Summen-, Konflikt-, Ersatz-/Doppelbelastungs- und Jahresgrenztests bestanden. Browserablauf mit synthetischem Adminkonto und 320/390/1280 Pixeln bestanden. Bereitstellung und konkrete, vom Betreiber beauftragte Nachzuordnungen werden getrennt im Betriebsnachtrag dokumentiert; private Empfängerlisten und IDs bleiben aus Git ausgeschlossen.
+134 lokale Anwendungstests einschließlich neuer Rechte-, Summen-, Konflikt-, Ersatz-/Doppelbelastungs- und Jahresgrenztests bestanden; nochmals alle 134 im fertigen Linux-Container. Browserablauf mit synthetischem Adminkonto und 320/390/1280 Pixeln bestanden. Auf dem Pi vor der Umschaltung 29 isolierte Regressionstests, Paketprüfung und synthetische PDF/OCR-Verarbeitung erfolgreich. Aktiv als `20261229-pending-budget-1`, Source `615541db`. Private Vorher-Nachher-Prüfung bestätigt unveränderte Finanzdaten, Benutzer und Kalender bei der Bereitstellung; Sicherungen vor/nach Wechsel erfolgreich. HTTPS liefert den exakten Build; private Bereiche weiter nur nach Anmeldung, öffentliche Aggregatfelder unverändert.
+
+Anschließend die ausdrücklich beauftragten Nachzuordnungen als eigener, transaktionaler Lauf ausgeführt: sieben neue vorläufige Zuordnungen, eine bereits korrekt belegte Zahlung erhalten. Alle übrigen Finanzdaten, Originalbelege, Bankumsätze, Benutzer und Kalender unverändert; verfügbares Gesamtjahresbudget unverändert, weil die bisherigen unzugeordneten Auszahlungen dort bereits abgezogen waren. Wiederholschutz zuvor mit acht simulierten Zahlungen und zweitem Lauf ohne weitere Zuordnungen geprüft. Erneute Sicherungen vor/nach Zuordnung erfolgreich. Januarvorauszahlung von 536.800 Cent bestätigt, vom Budgetjahr 2026 getrennt; beide Dienste gesund, RAM-/Swap-Grenzen wirksam. Private Empfängerlisten, IDs, Laufpläne und Prüfmanifeste bleiben aus Git ausgeschlossen. Betriebsdetails in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Containerupdate und Sortierung live · 28.12.2026
 
