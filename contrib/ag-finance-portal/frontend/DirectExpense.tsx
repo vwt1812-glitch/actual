@@ -52,6 +52,7 @@ export function DirectExpense({
     state.financing.fees.some(
       row => row.transaction.id === transaction.id && row.allocation,
     );
+  if (saved?.basis.kind === 'pending') return null;
   if (saved) {
     return (
       <section

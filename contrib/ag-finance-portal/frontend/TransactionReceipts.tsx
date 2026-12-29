@@ -19,9 +19,15 @@ export function TransactionReceipts({
   run: (work: () => Promise<unknown>) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const pending = state.directExpenses.find(
+    e => e.transactionId === transaction.id && e.basis.kind === 'pending',
+  );
   const eligible = state.documents.filter(
     doc =>
       doc.assignment &&
+      (!pending ||
+        (doc.assignment.kind !== 'shared' &&
+          doc.assignment.fund === pending.fund)) &&
       doc.fields.amountCents &&
       !doc.published &&
       doc.state !== 'budget-blocked' &&

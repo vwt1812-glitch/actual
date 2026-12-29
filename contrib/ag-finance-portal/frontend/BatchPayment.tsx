@@ -26,7 +26,9 @@ export function BatchPayment({
     selected.includes(link.document),
   );
   const unavailable = new Set([
-    ...state.directExpenses.map(row => row.transactionId),
+    ...state.directExpenses
+      .filter(row => row.basis.kind !== 'pending')
+      .map(row => row.transactionId),
     ...state.links.map(link => link.transactionId),
     ...state.repayments.map(row => row.transactionId),
   ]);

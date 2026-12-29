@@ -1,5 +1,13 @@
 # Zahlungen ohne neue Rechnung
 
+## Admin: Budget zuordnen, Beleg folgt
+
+Für bereits gebuchte Auszahlungen kann ausschließlich ein Admin unter **Kontoumsätze → Admin: Budget zuordnen · Beleg folgt** das virtuelle Budget, eine verantwortliche Person der Gruppierung und einen Vermerk wählen. Das Budget wird sofort im tatsächlichen Buchungsjahr belastet. Für AG Allgemein gilt weiterhin die Guthabensperre. Kostenart und Rechnung bleiben ausdrücklich offen; es wird weder eine Ersatzrechnung noch eine Förderfreigabe erzeugt. Bankgebühren, Rückzahlungen und bereits zugeordnete oder belegte Zahlungen können nicht doppelt belastet werden. Falsche vorläufige Zuordnungen können nur Admins nach Bestätigung aufheben; der Bankumsatz bleibt erhalten.
+
+Die verantwortliche Person lädt später die Rechnungen hoch und wählt die zulässige Kostenart sowie dasselbe Budget. Eine Rechnung über den gesamten Zahlungsbetrag oder die gemeinsame Verknüpfung mehrerer Rechnungen mit passender Gesamtsumme ersetzt die vorläufige Zuordnung atomar. Eine falsche Summe, ein anderes Budget oder ein zwischenzeitlich geänderter Beleg lässt die bisherige Zuordnung erhalten. Die tatsächliche Ausgabe wird einmal gezählt. Bis zur Verknüpfung bleibt die Zahlung unter fehlenden Belegen und mit offener Nachweisprüfung im Jahresbericht sichtbar. Der bestehende Weg für Personal-/Aufwandszahlungen mit externen Nachweisen bleibt getrennt davon erhalten.
+
+Unter **Konten** zeigt die Jahresübersicht bestätigte Mittel des ausgewählten Budgetjahrs abzüglich importierter Auszahlungen und offener Belegreservierungen. Noch keinem Budget zugeordnete Auszahlungen werden im Gesamtwert vorsorglich abgezogen; die Einzelkonten bleiben bis zur Zuordnung vorläufig. Bestätigte Zuschüsse für spätere Budgetjahre werden separat angezeigt und erhöhen den verfügbaren Jahresbetrag nicht. Der echte Bankkontostand bleibt unverändert. Ohne bestätigte Förderzuordnung wird ein Zahlungseingang nicht automatisch als Vorschuss eingestuft.
+
 Prüfstand: 15.12.2026. Grundlage sind die vom Betreiber bereitgestellte Nürnberger Positiv-/Negativliste vom 01.05.2014 und die unten verlinkten Quellen. Der aktuelle individuelle Zuschussbescheid und eine schriftliche Freigabe konkreter Aufwandsentschädigungen liegen für diese Prüfung nicht vor. Die neue Erfassungsmöglichkeit ist keine rechtliche Förderfreigabe.
 
 ## Personalzahlungen

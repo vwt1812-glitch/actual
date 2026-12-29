@@ -1,5 +1,16 @@
 import { invoiceFields } from './extraction.ts';
 
+export function sameTransaction(
+  a: Transaction | undefined,
+  b: Transaction | undefined,
+) {
+  if (!a || !b) return false;
+  return (
+    JSON.stringify({ ...a, statementOrder: undefined }) ===
+    JSON.stringify({ ...b, statementOrder: undefined })
+  );
+}
+
 export type User = {
   id: string;
   name: string;

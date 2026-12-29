@@ -11,6 +11,7 @@ import {
   grantMonths,
   grantSchedule,
   isBankFee,
+  sameTransaction,
   splitShared,
   validateFields,
 } from './domain.ts';
@@ -618,6 +619,21 @@ export function createStore(
       db.prepare('DELETE FROM links WHERE document=?').run(id);
       for (const part of parts) {
         const t = transactions().find(t => t.id === part.transactionId);
+        const provisional = expenses.get(part.transactionId);
+        if (provisional?.basis.kind === 'pending') {
+          if (parts.length !== 1 || part.amount !== provisional.amountCents) {
+            throw new Error(
+              'Zuordnung: Alle Rechnungen für diese vorläufige Zuordnung gemeinsam verknüpfen',
+            );
+          }
+          expenses.fulfillPending(actor, part.transactionId, [
+            doc.assignment.kind === 'general'
+              ? config.funds[4].key
+              : doc.assignment.kind === 'shared'
+                ? ''
+                : doc.assignment.fund,
+          ]);
+        }
         const used = Number(
           db
             .prepare(
@@ -755,7 +771,11 @@ export function createStore(
       txs = transactions(),
       allLinks = links(),
       directExpenses = expenses.list(),
-      directIds = new Set(directExpenses.map(row => row.transactionId));
+      directIds = new Set(
+        directExpenses
+          .filter(row => row.basis.kind !== 'pending')
+          .map(row => row.transactionId),
+      );
     return {
       documents: docs.map(d => ({
         ...d,
@@ -836,7 +856,8 @@ export function createStore(
           repayments: refund,
           missingReceipt:
             !refund.length &&
-            !directById.has(t.id) &&
+            (!directById.has(t.id) ||
+              directById.get(t.id)?.basis.kind === 'pending') &&
             t.amountCents < 0 &&
             coveredCents < -t.amountCents,
           missingAssignment:
@@ -1032,7 +1053,7 @@ export function createStore(
       const transaction = transactions().find(t => t.id === transactionId);
       if (
         !transaction ||
-        JSON.stringify(transaction) !== JSON.stringify(expected) ||
+        !sameTransaction(transaction, expected) ||
         version !== financing().version
       ) {
         throw new Error('Konflikt: Umsatz und Zuordnungen neu laden');
@@ -1264,10 +1285,7 @@ export function createStore(
   ) {
     return atomic(() => {
       const transaction = transactions().find(row => row.id === transactionId);
-      if (
-        !transaction ||
-        JSON.stringify(transaction) !== JSON.stringify(expected)
-      ) {
+      if (!transaction || !sameTransaction(transaction, expected)) {
         throw new Error('Konflikt: Umsatz neu laden');
       }
       if (
@@ -1293,6 +1311,19 @@ export function createStore(
       ) {
         throw new Error(
           'Betrag: Summe der Rechnungen entspricht nicht dem Buchungsbetrag',
+        );
+      }
+      if (expenses.get(transactionId)?.basis.kind === 'pending') {
+        expenses.fulfillPending(
+          actor,
+          transactionId,
+          selected.map(({ doc }) =>
+            doc.assignment?.kind === 'general'
+              ? config.funds[4].key
+              : doc.assignment?.kind === 'shared'
+                ? ''
+                : doc.assignment?.fund || '',
+          ),
         );
       }
       for (const item of selected) {
@@ -1380,10 +1411,7 @@ export function createStore(
     if (actor.role !== 'admin') throw new Error('Adminrechte erforderlich');
     return atomic(() => {
       const transaction = transactions().find(row => row.id === transactionId);
-      if (
-        !transaction ||
-        JSON.stringify(transaction) !== JSON.stringify(expected)
-      ) {
+      if (!transaction || !sameTransaction(transaction, expected)) {
         throw new Error('Konflikt: Umsatz neu laden');
       }
       if (
@@ -1437,6 +1465,9 @@ export function createStore(
       links,
       repayments,
       isFee: transaction => !!feeAllocation(transaction),
+      users,
+      available: (year, fund) =>
+        accounts(year).accounts.find(f => f.key === fund)?.availableCents || 0,
     },
     config,
   );
@@ -1446,6 +1477,7 @@ export function createStore(
     directExpenses: expenses.list,
     addExpenseBasis: expenses.addBasis,
     assignDirectExpense: expenses.assign,
+    assignPendingExpense: expenses.assignPending,
     removeDirectExpense: expenses.remove,
     atomic,
     audit,

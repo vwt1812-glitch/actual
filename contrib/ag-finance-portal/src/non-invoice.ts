@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
-import { normalize } from './domain.ts';
+import { normalize, sameTransaction } from './domain.ts';
 import type { Config, Transaction, User } from './domain.ts';
 
 export type ExpenseBasis = {
   id: string;
   owner: string;
   fund: string;
-  kind: 'payroll' | 'allowance';
+  kind: 'payroll' | 'allowance' | 'pending';
   label: string;
   reference: string;
   from: string;
@@ -46,6 +46,8 @@ export function expenseRegister(
     links: () => { transactionId: string }[];
     repayments: () => { transactionId: string }[];
     isFee: (transaction: Transaction) => boolean;
+    users: () => User[];
+    available: (year: number, fund: string) => number;
   },
   config: Config,
 ) {
@@ -160,10 +162,7 @@ export function expenseRegister(
       const transaction = context
         .transactions()
         .find(row => row.id === input.transactionId);
-      if (
-        !transaction ||
-        JSON.stringify(transaction) !== JSON.stringify(input.expected)
-      ) {
+      if (!transaction || !sameTransaction(transaction, input.expected)) {
         throw new Error('Konflikt: Umsatz neu laden');
       }
       const basis = bases().find(row => row.id === input.basisId);
@@ -260,11 +259,14 @@ export function expenseRegister(
         !record ||
         record.id !== input.id ||
         record.version !== input.version ||
-        JSON.stringify(transaction) !== JSON.stringify(input.expected)
+        !sameTransaction(transaction, input.expected)
       ) {
         throw new Error('Konflikt: Zuordnung neu laden');
       }
-      if (record.owner !== actor.id && actor.role !== 'admin') {
+      if (
+        (record.basis.kind === 'pending' && actor.role !== 'admin') ||
+        (record.owner !== actor.id && actor.role !== 'admin')
+      ) {
         throw new Error('Nur eigene Zuordnungen aufheben');
       }
       db.prepare('DELETE FROM status WHERE key=?').run(
@@ -272,6 +274,107 @@ export function expenseRegister(
       );
       audit(actor.id, 'expense.remove', input.transactionId, record);
     });
+  }
+  function assignPending(
+    actor: User,
+    input: {
+      transactionId: string;
+      expected: Transaction;
+      fund: string;
+      responsible: string;
+      reason: string;
+    },
+  ) {
+    if (actor.role !== 'admin') throw new Error('Adminrechte erforderlich');
+    return atomic(() => {
+      const transaction = context
+        .transactions()
+        .find(t => t.id === input.transactionId);
+      if (!transaction || !sameTransaction(transaction, input.expected)) {
+        throw new Error('Konflikt: Umsatz neu laden');
+      }
+      if (!config.funds.some(f => f.key === input.fund)) {
+        throw new Error('Zuordnung: Budget prüfen');
+      }
+      const responsible = context
+        .users()
+        .find(
+          u =>
+            u.id === input.responsible &&
+            u.role === 'member' &&
+            u.defaultFund === input.fund,
+        );
+      if (input.fund !== config.funds[4].key && !responsible) {
+        throw new Error(
+          'Zuordnung: Verantwortliche Person der Gruppierung wählen',
+        );
+      }
+      if (
+        transaction.amountCents >= 0 ||
+        get(transaction.id) ||
+        context.links().some(l => l.transactionId === transaction.id) ||
+        context.repayments().some(r => r.transactionId === transaction.id) ||
+        context.isFee(transaction)
+      ) {
+        throw new Error(
+          'Zuordnung: Umsatz ist bereits zugeordnet oder keine freie Auszahlung',
+        );
+      }
+      if (
+        input.fund === config.funds[4].key &&
+        context.available(Number(transaction.date.slice(0, 4)), input.fund) <
+          -transaction.amountCents
+      ) {
+        throw new Error(
+          'Zuordnung: AG Allgemein hat nicht genug verfügbares Guthaben',
+        );
+      }
+      const reason = text(input.reason, 5, 700);
+      const record: DirectExpense = {
+        id: randomUUID(),
+        transactionId: transaction.id,
+        owner: actor.id,
+        responsible: responsible?.id || actor.id,
+        fund: input.fund,
+        costTag: '',
+        amountCents: -transaction.amountCents,
+        date: transaction.date,
+        payee: transaction.payee || '',
+        basis: {
+          id: '',
+          owner: actor.id,
+          fund: input.fund,
+          kind: 'pending',
+          label: 'Beleg ausstehend',
+          reference: reason,
+          from: transaction.date,
+          through: transaction.date,
+          version: 1,
+        },
+        period: transaction.date.slice(0, 7),
+        evidence: reason,
+        unchanged: false,
+        version: 1,
+        status: 'review',
+      };
+      db.prepare('INSERT INTO status(key,value) VALUES(?,?)').run(
+        expenseKey(transaction.id),
+        JSON.stringify(record),
+      );
+      audit(actor.id, 'expense.pending', transaction.id, record);
+      return record;
+    });
+  }
+  function fulfillPending(actor: User, transactionId: string, funds: string[]) {
+    const record = get(transactionId);
+    if (!record || record.basis.kind !== 'pending') return;
+    if (!funds.length || funds.some(f => f !== record.fund)) {
+      throw new Error(
+        'Zuordnung: Rechnungen müssen dem vorläufig zugeordneten Budget entsprechen; Admin kann die vorläufige Zuordnung aufheben',
+      );
+    }
+    db.prepare('DELETE FROM status WHERE key=?').run(expenseKey(transactionId));
+    audit(actor.id, 'expense.pending.fulfilled', transactionId, record);
   }
   function protect(transaction: Transaction) {
     const record = get(transaction.id);
@@ -322,5 +425,16 @@ export function expenseRegister(
     db.prepare('DELETE FROM status WHERE key=?').run(expenseKey(previousId));
     audit('import', 'expense.move', nextId, { previousId });
   }
-  return { bases, list, get, addBasis, assign, remove, protect, move };
+  return {
+    bases,
+    list,
+    get,
+    addBasis,
+    assign,
+    assignPending,
+    fulfillPending,
+    remove,
+    protect,
+    move,
+  };
 }

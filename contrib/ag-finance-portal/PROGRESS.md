@@ -1,5 +1,13 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Vorläufige Admin-Budgetzuordnung und verfügbare Jahresmittel · 28.12.2026
+
+Eigener Adminweg für gebuchte Auszahlungen mit noch ausstehender Rechnung ergänzt: Verantwortliche Person und Budget, sofortige Belastung im Buchungsjahr, offene Kostenart und fehlender Nachweis, Audit und kontrolliertes Aufheben. Bestehende Belege, Personalzuordnungen, Gebühren und Rückzahlungen sind gegen Doppelbelastung gesperrt. Spätere vollständige Einzel-/Sammelbelege desselben Budgets ersetzen die vorläufige Zuordnung transaktional. Fehlerhafte oder veraltete Auswahl lässt den ursprünglichen Stand erhalten. Keine automatische Förderfreigabe. Die optimistische Umsatzprüfung ignoriert ausschließlich den vorübergehenden Anzeigerang aus der Sortierkorrektur; tatsächliche Änderungen bleiben Konflikte.
+
+Kontenseite ergänzt um verfügbare Jahresmittel nach importierten Auszahlungen und offenen Belegreservierungen; unzugeordnete Auszahlungen werden im Gesamtwert vorsorglich abgezogen. Bestätigte Zuschüsse für spätere Budgetjahre separat, unabhängig vom Bankbuchungsjahr. Bankkontostand und Finanzierungsmodell unverändert.
+
+134 lokale Anwendungstests einschließlich neuer Rechte-, Summen-, Konflikt-, Ersatz-/Doppelbelastungs- und Jahresgrenztests bestanden. Browserablauf mit synthetischem Adminkonto und 320/390/1280 Pixeln bestanden. Bereitstellung und konkrete, vom Betreiber beauftragte Nachzuordnungen werden getrennt im Betriebsnachtrag dokumentiert; private Empfängerlisten und IDs bleiben aus Git ausgeschlossen.
+
 ## Containerupdate und Sortierung live · 28.12.2026
 
 Nach ausdrücklicher Bereitstellungsfreigabe Source `b0e5ad42` als `20261228-package-sort-1` aktiviert, für Portal und getrennten OCR-Dienst. Exakt den lokal geprüften ARM64-Export übernommen, Prüfsumme und Quell-/Buildgleichheit bestätigt; keine abweichende Neuerstellung auf dem Pi. Vor der Umschaltung bestanden dort Paket-Mindeststände, native synthetische PDF-/OCR-Verarbeitung und 17 Regressionstests ohne Produktionsdaten oder Netzverbindung.

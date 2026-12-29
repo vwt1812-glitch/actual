@@ -21,6 +21,7 @@ import { t } from './i18n.ts';
 import { retireLegacyWorkers } from './legacy-worker.ts';
 import { OfficeCalendar } from './OfficeCalendar.tsx';
 import { PasswordRecovery, PasswordSettings } from './PasswordSettings.tsx';
+import { PendingExpense } from './PendingExpense.tsx';
 import { Receipt } from './Receipt.tsx';
 import { api, euro } from './shared.ts';
 import type { State } from './shared.ts';
@@ -956,6 +957,14 @@ export function App() {
                       {euro(transaction.amountCents)}
                     </strong>
                     {transaction.amountCents < 0 && (
+                      <PendingExpense
+                        state={state}
+                        transaction={transaction}
+                        run={run}
+                        busy={busy}
+                      />
+                    )}
+                    {transaction.amountCents < 0 && (
                       <DirectExpense
                         key={
                           state.directExpenses.find(
@@ -970,7 +979,9 @@ export function App() {
                     )}
                     {transaction.amountCents < 0 &&
                       !state.directExpenses.some(
-                        row => row.transactionId === transaction.id,
+                        row =>
+                          row.transactionId === transaction.id &&
+                          row.basis.kind !== 'pending',
                       ) && (
                         <TransactionReceipts
                           state={state}

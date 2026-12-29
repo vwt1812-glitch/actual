@@ -231,7 +231,7 @@ export function virtualLedger(
       documentIds: [],
       costTag: expense.costTag,
       payee: expense.payee,
-      notes: `${expense.basis.label} · ${expense.period} · Nachweisprüfung offen`,
+      notes: `${expense.basis.label} · ${expense.period} · ${expense.basis.kind === 'pending' ? 'Kostenart und Rechnung fehlen' : 'Nachweisprüfung offen'}`,
       shared: false,
     });
   }
@@ -284,6 +284,12 @@ export function virtualLedger(
       const directCents =
         directExpenses.find(row => row.transactionId === transaction.id)
           ?.amountCents || 0;
+      const pendingCents =
+        directExpenses.find(
+          row =>
+            row.transactionId === transaction.id &&
+            row.basis.kind === 'pending',
+        )?.amountCents || 0;
       const repaymentCents = input.repayments
         .filter(row => row.transactionId === transaction.id)
         .reduce((sum, row) => sum + row.amountCents, 0);
@@ -292,6 +298,7 @@ export function virtualLedger(
         amountCents: -transaction.amountCents,
         coveredCents,
         directCents,
+        pendingCents,
         evidenceReviewRequired: directCents > 0,
         remainingCents:
           -transaction.amountCents -
@@ -302,8 +309,9 @@ export function virtualLedger(
         isRepayment: !!repaymentCents,
         isBankFee: feeIds.has(transaction.id),
         complete:
+          !pendingCents &&
           coveredCents + repaymentCents + directCents ===
-          -transaction.amountCents,
+            -transaction.amountCents,
       };
     });
   const unassignedOutgoingCents = reconciliation
@@ -322,6 +330,22 @@ export function virtualLedger(
     .reduce((sum, row) => sum + row.amountCents, 0);
   return {
     year,
+    annualAvailableCents:
+      accounts.reduce((sum, account) => sum + account.availableCents, 0) -
+      unassignedOutgoingCents,
+    futureGrantCents: input.periods.reduce((sum, period) => {
+      if (!period.receivedCents) return sum;
+      const portions = splitShared(
+        period.receivedCents,
+        period.months.map(month => [month, 1]),
+      );
+      return (
+        sum +
+        Object.entries(portions)
+          .filter(([month]) => Number(month.slice(0, 4)) > year)
+          .reduce((total, [, amount]) => total + amount, 0)
+      );
+    }, 0),
     accounts,
     blockedDocuments,
     missingAssignments,

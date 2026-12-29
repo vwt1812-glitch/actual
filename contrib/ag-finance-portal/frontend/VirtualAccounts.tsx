@@ -54,6 +54,32 @@ export function VirtualAccounts({ state }: { state: State }) {
         </Trans>
       </p>
       {error && <p role="alert">{error}</p>}
+      {ledger && (
+        <section className="notice" aria-label={t('Verfügbares Jahresbudget')}>
+          <h3>
+            <Trans>
+              Noch verfügbar im Budgetjahr {year}:{' '}
+              {euro(ledger.annualAvailableCents)}
+            </Trans>
+          </h3>
+          <p>
+            <Trans>
+              Bestätigte Zuschüsse für {year} abzüglich importierter
+              Auszahlungen und reservierter offener Rechnungen. Auch noch keinem
+              Budget zugeordnete Auszahlungen sind hier abgezogen; die
+              Einzelkonten bleiben bis zur Zuordnung vorläufig.
+            </Trans>
+          </p>
+          <p>
+            <Trans>
+              Bereits bestätigte Zuschüsse für spätere Budgetjahre:{' '}
+              <strong>{euro(ledger.futureGrantCents)}</strong>. Diese sind im
+              Jahresbudget {year} nicht enthalten. Der tatsächliche
+              Bankkontostand wird separat angezeigt.
+            </Trans>
+          </p>
+        </section>
+      )}
       {ledger?.balancesAreProvisional && (
         <p className="notice">
           <Trans>

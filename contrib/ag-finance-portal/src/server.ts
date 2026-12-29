@@ -333,6 +333,20 @@ export function portalServer(
         );
         return;
       }
+      if (path === '/api/pending-expenses' && req.method === 'POST') {
+        if (actor.role !== 'admin') {
+          json(res, { error: 'Adminrechte erforderlich' }, 403);
+          return;
+        }
+        json(
+          res,
+          store.assignPendingExpense(
+            actor,
+            JSON.parse((await body(req, 4096)).toString()),
+          ),
+        );
+        return;
+      }
       if (path === '/api/direct-expenses' && req.method === 'POST') {
         json(
           res,
