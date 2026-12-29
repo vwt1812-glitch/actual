@@ -323,6 +323,24 @@ export function portalServer(
         });
         return;
       }
+      if (path === '/api/overpayment-refunds' && req.method === 'POST') {
+        json(
+          res,
+          store.recordOverpaymentRefund(
+            actor,
+            JSON.parse((await body(req, 16384)).toString()),
+          ),
+        );
+        return;
+      }
+      if (path === '/api/overpayment-refunds/remove' && req.method === 'POST') {
+        store.removeOverpaymentRefund(
+          actor,
+          JSON.parse((await body(req, 4096)).toString()),
+        );
+        json(res, { ok: true });
+        return;
+      }
       if (path === '/api/deposit-refunds' && req.method === 'POST') {
         json(
           res,

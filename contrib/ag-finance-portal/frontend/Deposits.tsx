@@ -42,7 +42,8 @@ export function Deposits({
     tx =>
       tx.amountCents > 0 &&
       !knownGrants.has(tx.id) &&
-      !state.depositRefunds.some(r => r.transactionId === tx.id),
+      !state.depositRefunds.some(r => r.transactionId === tx.id) &&
+      !state.overpaymentRefunds.some(r => r.transactionId === tx.id),
   );
   const transaction = available.find(tx => tx.id === payment);
   return (

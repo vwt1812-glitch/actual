@@ -2,6 +2,7 @@ import type { DepositRefund } from './deposits.ts';
 import { grantCalendarMonth, splitShared } from './domain.ts';
 import type { Config, Transaction } from './domain.ts';
 import type { DirectExpense } from './non-invoice.ts';
+import type { OverpaymentRefund } from './overpayments.ts';
 import type { Document } from './store.ts';
 
 export type Repayment = {
@@ -12,6 +13,7 @@ export type Repayment = {
 };
 export type LedgerInput = {
   depositRefunds?: DepositRefund[];
+  overpaymentRefunds?: OverpaymentRefund[];
   directExpenses?: DirectExpense[];
   documents: Document[];
   transactions: Transaction[];
@@ -314,6 +316,9 @@ export function virtualLedger(
         link => link.transactionId === transaction.id,
       );
       const coveredCents = links.reduce((sum, link) => sum + link.amount, 0);
+      const overpaymentReturnedCents = (input.overpaymentRefunds || [])
+        .filter(r => r.sourceTransactionId === transaction.id)
+        .reduce((sum, r) => sum + r.amountCents, 0);
       const directCents =
         directExpenses.find(row => row.transactionId === transaction.id)
           ?.amountCents || 0;
@@ -330,6 +335,7 @@ export function virtualLedger(
         transactionId: transaction.id,
         amountCents: -transaction.amountCents,
         coveredCents,
+        overpaymentReturnedCents,
         directCents,
         pendingCents,
         evidenceReviewRequired: directCents > 0,
@@ -337,13 +343,17 @@ export function virtualLedger(
           -transaction.amountCents -
           coveredCents -
           repaymentCents -
-          directCents,
+          directCents -
+          overpaymentReturnedCents,
         documentCount: links.length,
         isRepayment: !!repaymentCents,
         isBankFee: feeIds.has(transaction.id),
         complete:
           !pendingCents &&
-          coveredCents + repaymentCents + directCents ===
+          coveredCents +
+            repaymentCents +
+            directCents +
+            overpaymentReturnedCents ===
             -transaction.amountCents,
       };
     });
@@ -353,6 +363,7 @@ export function virtualLedger(
   const knownIncome = new Set([
     ...input.periods.flatMap(period => period.transactionIds || []),
     ...(input.depositRefunds || []).map(r => r.transactionId),
+    ...(input.overpaymentRefunds || []).map(r => r.transactionId),
   ]);
   const unassignedIncomeCents = input.transactions
     .filter(

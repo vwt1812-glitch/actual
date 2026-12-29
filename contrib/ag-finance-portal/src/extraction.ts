@@ -60,6 +60,8 @@ function singleInvoiceFields(text: string): Fields {
   const amountPattern = new RegExp(`\\b${moneyToken}\\b`, 'g');
   const billHeading =
     /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)(?:summe|total)(?=\s|:|$)/i;
+  const payableHeading =
+    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen/i;
   function excludedAmountLine(line: string) {
     const gross =
       /brutto|gross|grand\s+total|amount\s+due|total\s+due|zahlbetrag|endbetrag|(?:inkl\.?|incl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.test(
@@ -83,6 +85,7 @@ function singleInvoiceFields(text: string): Fields {
     );
   }
   const totals: number[] = [];
+  const payableTotals: number[] = [];
   const tableLines = text.split(/\r?\n/);
   for (const [index, line] of tableLines.entries()) {
     if (
@@ -93,17 +96,31 @@ function singleInvoiceFields(text: string): Fields {
       !/ust\.?\s*gesamt|vat\s*total/i.test(line)
     ) {
       const amounts = [...line.matchAll(amountPattern)];
-      if (amounts.length) totals.push(money(amounts.at(-1)![0]));
+      if (amounts.length) {
+        const amount = money(amounts.at(-1)![0]);
+        totals.push(amount);
+        if (payableHeading.test(line)) payableTotals.push(amount);
+      }
       const heading = billHeading.exec(line);
       if (!amounts.length && heading) {
         // Layout-preserving PDF text can put the invoice total below a column
         // heading. Ignore net/tax columns to its left and page numbers to its right.
         for (const following of tableLines.slice(index + 1, index + 4)) {
+          if (
+            /^\s*(?:Euro\b|(?:Bar|Gegeben)\b|R[üu]ck|Kartenzahlung)/i.test(
+              following,
+            )
+          ) {
+            continue;
+          }
           const candidates = [...following.matchAll(amountPattern)].filter(
             match => (match.index || 0) >= Math.max(0, heading.index - 12),
           );
           if (candidates.length) {
             totals.push(money(candidates[0][0]));
+            if (payableHeading.test(line)) {
+              payableTotals.push(money(candidates[0][0]));
+            }
             break;
           }
         }
@@ -137,7 +154,9 @@ function singleInvoiceFields(text: string): Fields {
   }
   if (
     !totals.length &&
-    !/r[üu]ck\s*ge\s*ld|gegeben\s*(?:eur|bar)|bar\s*gegeben/i.test(text)
+    !/r[üu]ck\s*ge\s*ld|gegeben\s*(?:eur|bar)|bar\s*gegeben|rabatt|discount|gutschein|preisvorteil/i.test(
+      text,
+    )
   ) {
     const eligible = tableLines
       .filter(line => !excludedAmountLine(line))
@@ -290,7 +309,9 @@ function singleInvoiceFields(text: string): Fields {
   const depositCents = depositTotalLine
     ? money([...depositTotalLine.matchAll(amountPattern)].at(-1)?.[0] || '0,00')
     : depositAmounts.reduce((sum, n) => sum + n, 0);
-  const amountCents = totals.length ? Math.max(...totals) : undefined;
+  const amountCents =
+    payableTotals.filter(n => n > 0).at(-1) ??
+    (totals.length ? Math.max(...totals) : undefined);
   return {
     ...(amountCents !== undefined ? { amountCents } : {}),
     ...(!depositUncertain &&

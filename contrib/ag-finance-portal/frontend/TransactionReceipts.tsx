@@ -41,6 +41,9 @@ export function TransactionReceipts({
     link => link.transactionId === transaction.id,
   );
   const covered = existing.reduce((total, link) => total + link.amount, 0);
+  const returned = state.overpaymentRefunds
+    .filter(r => r.sourceTransactionId === transaction.id)
+    .reduce((sum, r) => sum + r.amountCents, 0);
   const fee = state.financing.fees.find(
     row => row.transaction.id === transaction.id,
   )?.allocation;
@@ -54,11 +57,23 @@ export function TransactionReceipts({
         </p>
       )}
       <LinkedReceipts state={state} transactionId={transaction.id} />
+      {returned > 0 && (
+        <p>
+          <Trans>Überzahlung zurückerhalten:</Trans> {euro(returned)} ·{' '}
+          <Trans>Die Rechnungsbeträge bleiben unverändert.</Trans>
+        </p>
+      )}
       <details>
         <summary>
-          <Trans>Belegprüfung:</Trans> {euro(covered)} /{' '}
-          {euro(-transaction.amountCents)} ·{' '}
-          {covered === -transaction.amountCents ? (
+          <Trans>Belegprüfung:</Trans> {euro(covered)}{' '}
+          {returned > 0 && (
+            <>
+              {' '}
+              + {euro(returned)} <Trans>Rückzahlung</Trans>
+            </>
+          )}{' '}
+          / {euro(-transaction.amountCents)} ·{' '}
+          {covered + returned === -transaction.amountCents ? (
             <Trans>Summe stimmt</Trans>
           ) : (
             <Trans>Belege fehlen oder Summe unvollständig</Trans>

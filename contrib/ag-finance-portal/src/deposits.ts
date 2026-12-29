@@ -45,6 +45,7 @@ export function depositRegister(
     transactions: () => Transaction[];
     links: () => { document: string; transactionId: string; amount: number }[];
     isFee: (transaction: Transaction) => boolean;
+    incomeUsed: (id: string) => boolean;
   },
   config: Config,
 ) {
@@ -178,6 +179,7 @@ export function depositRegister(
         throw new Error('Konflikt: Zahlungseingang neu laden');
       }
       if (
+        context.incomeUsed(tx.id) ||
         tx.amountCents <= 0 ||
         list().some(r => r.transactionId === tx.id) ||
         db
@@ -364,6 +366,7 @@ export function depositRegister(
       next.amountCents !== record.amountCents ||
       next.date !== record.date ||
       normalize(next.payee) !== normalize(record.payee) ||
+      context.incomeUsed(nextId) ||
       list().some(r => r.transactionId === nextId) ||
       db
         .prepare('SELECT 1 FROM grant_payments WHERE transaction_id=?')

@@ -325,3 +325,11 @@ Nur der private Zustand für die Anzeige erhält einen vorübergehenden Position
 ## Abschließende lokale Paket-/OCR-/Sortierprüfung
 
 129/129 Anwendungstests bestanden; zusätzlich 46 gezielte Tests im endgültigen AMD64-Image und 17 unter lokal emuliertem ARM64. Beide fertigen Images bestehen die sieben Debian-Mindeststände, native PDF-/OCR-Verarbeitung samt Bruttosumme und Doppelrechnung sowie synthetischen Serverstart. Nach einem einmaligen lokalen Tesseract-Zeitlimit wurde die Threadzahl auf einen OCR-Thread begrenzt, ohne Schutzgrenzen zu lockern; drei abschließende AMD64-OCR-Läufe und der ARM64-Lauf bestehen. Anwendungscode nicht live bereitgestellt. Reproduzierbare Prüfung und Grenzen: CONTAINER_SECURITY_UPDATE.md.
+
+## Nathalie: Fotoerkennung, Pfand und Überzahlungen · 29.12.2026
+
+Foto-OCR korrigiert EXIF-Drehungen, normalisiert große JPEGs lokal und nutzt bei unklarem Betrag einen zweiten begrenzten Erkennungslauf. Originaldateien bleiben erhalten. Unvollständige Pfandzeilen und Wechselgeld werden nicht als Rechnungsbetrag übernommen. Ausdrücklicher Endpreis nach Rabatt hat Vorrang vor Artikel- und Zwischensummen; unsichere Rabattspalten lösen eine weitere Erkennung aus. Bereits manuell korrigierte Belege werden nicht mit alten OCR-Vorschlägen überschrieben.
+
+Pfandrückzahlungen verwenden tatsächlich importierte Zahlungseingänge und reduzieren den belegbezogenen Aufwand im ursprünglichen Budgetjahr. Vier eindeutig nachgewiesene Rückzahlungen über zusammen 43,75 € wurden nach Sicherung zugeordnet; Rechnungsbeträge, Originalbelege und Bankumsätze blieben erhalten. Weitere 2,50 € mit abweichendem Einkaufsdatum bleiben bis zum passenden Beleg offen.
+
+Getrennter Admin-Fehlerausgleich ordnet eine tatsächliche Überzahlungsrückzahlung der ursprünglichen Auszahlung zu. Beispiel: 232,62 € Auszahlung, 232,60 € vollständig verknüpfte Rechnung und 0,02 € Rückzahlung. Der Ausgleich schließt die unbelegte Differenz, ohne den Rechnungsaufwand erneut zu verringern. Status, Jahresbericht und Zuordnung sind nachvollziehbar und reversibel; Doppelverwendung, veraltete Bearbeitungsstände und widersprechende spätere Änderungen werden abgewiesen. Gemeinsame Leseeinsicht bleibt erhalten.

@@ -26,6 +26,7 @@ import type {
 import { validateBudgetYear, virtualLedger } from './ledger.ts';
 import type { Repayment } from './ledger.ts';
 import { expenseRegister } from './non-invoice.ts';
+import { overpaymentRegister } from './overpayments.ts';
 import { passwordHash, verifyPassword } from './passwords.ts';
 import { statementPositions } from './statement-order.ts';
 export { passwordHash } from './passwords.ts';
@@ -362,6 +363,7 @@ export function createStore(
         }
         const assignment = item.assignment ?? old.assignment;
         deposits.protectDocument(old.id, fields, assignment);
+        overpayments.protectDocument(old.id, fields, assignment);
         if (assignment) {
           const tag = config.costTags.find(t => t.tag === assignment.costTag);
           if (item.assignment && tag?.selectable === false) {
@@ -455,6 +457,7 @@ export function createStore(
       for (const t of rows) {
         expenses.protect(t);
         deposits.protect(t);
+        overpayments.protect(t);
         const grant = db
           .prepare('SELECT period FROM grant_payments WHERE transaction_id=?')
           .get(t.id);
@@ -621,6 +624,7 @@ export function createStore(
       }
       db.prepare('DELETE FROM links WHERE document=?').run(id);
       for (const part of parts) {
+        overpayments.protectPayment(part.transactionId);
         const t = transactions().find(t => t.id === part.transactionId);
         const provisional = expenses.get(part.transactionId);
         if (provisional?.basis.kind === 'pending') {
@@ -804,6 +808,8 @@ export function createStore(
       directExpenses,
       depositClaims: deposits.claims(),
       depositRefunds: deposits.list(),
+      overpaymentRefunds: overpayments.list(),
+      overpaymentSources: overpayments.sources(),
       expenseBases: expenses.bases(),
       links: allLinks,
       users: users().filter(row => row.role !== 'calendar'),
@@ -833,7 +839,12 @@ export function createStore(
             !repayments().some(row => row.transactionId === t.id) &&
             allLinks
               .filter(l => l.transactionId === t.id)
-              .reduce((s, l) => s + l.amount, 0) < -t.amountCents,
+              .reduce((s, l) => s + l.amount, 0) +
+              overpayments
+                .list()
+                .filter(r => r.sourceTransactionId === t.id)
+                .reduce((sum, r) => sum + r.amountCents, 0) <
+              -t.amountCents,
         )
         .map(t => t.id),
     };
@@ -854,17 +865,23 @@ export function createStore(
           .reduce((s, l) => s + l.amount, 0);
         const fee = feeAllocation(t, coveredCents);
         const refund = repayments().filter(row => row.transactionId === t.id);
+        const overpaymentReturns = overpayments
+          .list()
+          .filter(r => r.sourceTransactionId === t.id);
         return {
           transaction: t,
           bankFee: fee,
           directExpense: directById.get(t.id) || null,
+          overpaymentReturns,
           repayments: refund,
           missingReceipt:
             !refund.length &&
             (!directById.has(t.id) ||
               directById.get(t.id)?.basis.kind === 'pending') &&
             t.amountCents < 0 &&
-            coveredCents < -t.amountCents,
+            coveredCents +
+              overpaymentReturns.reduce((sum, r) => sum + r.amountCents, 0) <
+              -t.amountCents,
           missingAssignment:
             t.amountCents < 0 &&
             !refund.length &&
@@ -929,7 +946,12 @@ export function createStore(
       .list()
       .flatMap(r => r.parts.flatMap(p => p.portions))
       .filter(p => p.year === year);
-    const refundedCents = refunded.reduce((sum, p) => sum + p.amountCents, 0);
+    const refundedCents =
+      refunded.reduce((sum, p) => sum + p.amountCents, 0) +
+      overpayments
+        .list()
+        .filter(r => r.sourceYear === year)
+        .reduce((sum, r) => sum + r.amountCents, 0);
     for (const p of refunded) {
       const status = config.costTags.find(t => t.tag === p.costTag)?.status;
       if (status === 'eligible') eligibleAssignedCents -= p.amountCents;
@@ -1088,6 +1110,14 @@ export function createStore(
       if ('period' in input) {
         if (
           input.period !== null &&
+          overpayments.list().some(r => r.transactionId === transactionId)
+        ) {
+          throw new Error(
+            'Überzahlungsrückzahlung kann nicht zugleich Stadtzuschuss sein',
+          );
+        }
+        if (
+          input.period !== null &&
           deposits.list().some(r => r.transactionId === transactionId)
         ) {
           throw new Error(
@@ -1130,6 +1160,7 @@ export function createStore(
         config.bankFees
       ) {
         deposits.protectPayment(transactionId);
+        overpayments.protectPayment(transactionId);
         if (
           expenses.get(transactionId) ||
           repayments().some(row => row.transactionId === transactionId)
@@ -1148,6 +1179,7 @@ export function createStore(
   function moveFinancialRules(previousId: string, nextId: string) {
     expenses.move(previousId, nextId);
     deposits.move(previousId, nextId);
+    overpayments.move(previousId, nextId);
     for (const table of ['grant_payments', 'fee_overrides', 'repayments']) {
       const previous = db
         .prepare(`SELECT * FROM ${table} WHERE transaction_id=?`)
@@ -1253,6 +1285,7 @@ export function createStore(
         repayments: repayments(),
         directExpenses: expenses.list(),
         depositRefunds: deposits.list(),
+        overpaymentRefunds: overpayments.list(),
       },
       year,
       options.now?.() || new Date(),
@@ -1392,6 +1425,7 @@ export function createStore(
           throw new Error('Konflikt: Beleg neu laden');
         }
         deposits.protectDocument(doc.id);
+        overpayments.protectDocument(doc.id);
         if (doc.published) {
           throw new Error(
             'Zuordnung: Bereits veröffentlichte Belege in Actual korrigieren',
@@ -1495,6 +1529,19 @@ export function createStore(
       audit(actor.id, 'year.repayment', transactionId, { year, parts });
     });
   }
+  const overpayments = overpaymentRegister({
+    db,
+    atomic,
+    audit,
+    transactions,
+    documents: () => documents(false),
+    links,
+    isFee: tx => !!feeAllocation(tx),
+    incomeUsed: id =>
+      !!db
+        .prepare('SELECT 1 FROM grant_payments WHERE transaction_id=?')
+        .get(id) || deposits.list().some(r => r.transactionId === id),
+  });
   const deposits = depositRegister(
     {
       db,
@@ -1504,6 +1551,7 @@ export function createStore(
       transactions,
       links,
       isFee: tx => !!feeAllocation(tx),
+      incomeUsed: id => overpayments.list().some(r => r.transactionId === id),
     },
     config,
   );
@@ -1531,6 +1579,10 @@ export function createStore(
     assignPendingExpense: expenses.assignPending,
     depositClaims: deposits.claims,
     depositRefunds: deposits.list,
+    overpaymentRefunds: overpayments.list,
+    overpaymentSources: overpayments.sources,
+    recordOverpaymentRefund: overpayments.record,
+    removeOverpaymentRefund: overpayments.remove,
     recordDepositRefund: deposits.record,
     removeDepositRefund: deposits.remove,
     removeDirectExpense: expenses.remove,

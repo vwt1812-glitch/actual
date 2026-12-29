@@ -21,6 +21,7 @@ import { Financing } from './Financing.tsx';
 import { t } from './i18n.ts';
 import { retireLegacyWorkers } from './legacy-worker.ts';
 import { OfficeCalendar } from './OfficeCalendar.tsx';
+import { OverpaymentRefunds } from './OverpaymentRefunds.tsx';
 import { PasswordRecovery, PasswordSettings } from './PasswordSettings.tsx';
 import { PendingExpense } from './PendingExpense.tsx';
 import { Receipt } from './Receipt.tsx';
@@ -510,6 +511,7 @@ export function App() {
             <BankAccount state={state} busy={busy} run={run} />
             <VirtualAccounts state={state} />
             <Deposits state={state} busy={busy} run={run} />
+            <OverpaymentRefunds state={state} busy={busy} run={run} />
             <details className="panel-details">
               <summary>
                 <Trans>Zuschüsse und Bankgebühren verwalten</Trans>
@@ -953,7 +955,11 @@ export function App() {
                                 r => r.transactionId === transaction.id,
                               )
                               ? t('Pfandrückzahlung zugeordnet')
-                              : t('Einnahme')
+                              : state.overpaymentRefunds.some(
+                                    r => r.transactionId === transaction.id,
+                                  )
+                                ? t('Überzahlung zurückgezahlt')
+                                : t('Einnahme')
                             : state.missing.includes(transaction.id)
                               ? t('Beleg fehlt')
                               : t('Beleg verknüpft')}
