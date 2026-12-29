@@ -1,3 +1,4 @@
+import type { DepositRefund } from './deposits.ts';
 import { grantCalendarMonth, splitShared } from './domain.ts';
 import type { Config, Transaction } from './domain.ts';
 import type { DirectExpense } from './non-invoice.ts';
@@ -10,6 +11,7 @@ export type Repayment = {
   amountCents: number;
 };
 export type LedgerInput = {
+  depositRefunds?: DepositRefund[];
   directExpenses?: DirectExpense[];
   documents: Document[];
   transactions: Transaction[];
@@ -26,7 +28,13 @@ export type LedgerInput = {
   repayments: Repayment[];
 };
 export type AccountEntry = {
-  type: 'expense' | 'reservation' | 'bank-fee' | 'repayment' | 'direct-expense';
+  type:
+    | 'expense'
+    | 'reservation'
+    | 'bank-fee'
+    | 'repayment'
+    | 'direct-expense'
+    | 'deposit-refund';
   date: string;
   amountCents: number;
   documentIds: string[];
@@ -54,6 +62,7 @@ export function virtualLedger(
     monthlyCents: f.monthlyCents,
     creditedCents: 0,
     spentCents: 0,
+    depositRefundedCents: 0,
     reservedCents: 0,
     eligibleSpentCents: 0,
     ineligibleSpentCents: 0,
@@ -254,6 +263,30 @@ export function virtualLedger(
       });
     }
   }
+  for (const refund of input.depositRefunds || []) {
+    for (const part of refund.parts) {
+      for (const portion of part.portions) {
+        if (portion.year !== year) continue;
+        const status =
+          config.costTags.find(t => t.tag === portion.costTag)?.status ||
+          'review';
+        addPaid(portion.fund, -portion.amountCents, portion.costTag, status);
+        const account = byFund.get(portion.fund)!;
+        account.depositRefundedCents += portion.amountCents;
+        account.entries.push({
+          type: 'deposit-refund',
+          date: refund.date,
+          amountCents: -portion.amountCents,
+          documentIds: [part.documentId],
+          transactionId: refund.transactionId,
+          costTag: portion.costTag,
+          payee: refund.payee,
+          notes: `Pfandrückzahlung für Budgetjahr ${year}`,
+          shared: part.portions.filter(p => p.year === year).length > 1,
+        });
+      }
+    }
+  }
   const accounts = funds.map(fund => ({
     ...fund,
     entries: fund.entries.sort(
@@ -317,9 +350,10 @@ export function virtualLedger(
   const unassignedOutgoingCents = reconciliation
     .filter(row => !row.isBankFee && !row.isRepayment)
     .reduce((sum, row) => sum + Math.max(0, row.remainingCents), 0);
-  const knownIncome = new Set(
-    input.periods.flatMap(period => period.transactionIds || []),
-  );
+  const knownIncome = new Set([
+    ...input.periods.flatMap(period => period.transactionIds || []),
+    ...(input.depositRefunds || []).map(r => r.transactionId),
+  ]);
   const unassignedIncomeCents = input.transactions
     .filter(
       row =>

@@ -56,7 +56,7 @@ function stream(data: Buffer, extra = '') {
     Buffer.from('\nendstream'),
   ]);
 }
-function textDocument(pages: Buffer[]): Buffer {
+function textDocument(pages: Buffer[], rotation = 0): Buffer {
   const font = pages.length + 3;
   return pdf([
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
@@ -65,7 +65,7 @@ function textDocument(pages: Buffer[]): Buffer {
     ),
     ...pages.map((_, i) =>
       Buffer.from(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${font + 1 + i} 0 R >>`,
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate ${rotation} /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${font + 1 + i} 0 R >>`,
       ),
     ),
     Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
@@ -134,6 +134,36 @@ try {
     { timeout: 30000 },
   );
   const image = await readFile(join(directory, 'photo.jpg'));
+  const sideways = join(directory, 'sideways.pdf');
+  await writeFile(sideways, textDocument([text], 270));
+  await execute(
+    'pdftocairo',
+    ['-singlefile', '-r', '72', '-jpeg', sideways, join(directory, 'sideways')],
+    { timeout: 30000 },
+  );
+  const rotated = await readFile(join(directory, 'sideways.jpg'));
+  const exif = Buffer.alloc(32);
+  exif.write('Exif\0\0');
+  exif.write('II', 6);
+  exif.writeUInt16LE(42, 8);
+  exif.writeUInt32LE(8, 10);
+  exif.writeUInt16LE(1, 14);
+  exif.writeUInt16LE(274, 16);
+  exif.writeUInt16LE(3, 18);
+  exif.writeUInt32LE(1, 20);
+  exif.writeUInt16LE(6, 24);
+  const header = Buffer.from([255, 225, 0, 34]);
+  const phonePhoto = Buffer.concat([
+    rotated.subarray(0, 2),
+    header,
+    exif,
+    rotated.subarray(2),
+  ]);
+  const phoneFields = extractFields(
+    await extractLocal(phonePhoto, 'image/jpeg'),
+  );
+  assert.equal(phoneFields.amountCents, 8490);
+  assert.equal(phoneFields.date, '2026-12-01');
   assert.equal(
     extractFields(await extractLocal(image, 'image/jpeg')).amountCents,
     8490,

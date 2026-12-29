@@ -1,5 +1,52 @@
 import type { Fields, InvoiceItem } from './domain.ts';
 
+function recognizedIBAN(text: string) {
+  const lengths: Record<string, number> = {
+    DE: 22,
+    AT: 20,
+    CH: 21,
+    NL: 18,
+    FR: 27,
+    BE: 16,
+    ES: 24,
+    IT: 27,
+    LU: 20,
+    GB: 22,
+    IE: 22,
+    PL: 28,
+    CZ: 24,
+    SK: 24,
+    DK: 18,
+    SE: 24,
+    FI: 18,
+    NO: 15,
+    PT: 25,
+    GR: 27,
+    HU: 28,
+    RO: 24,
+    HR: 21,
+    SI: 19,
+    LT: 20,
+    LV: 21,
+    EE: 20,
+  };
+  for (const match of text.matchAll(
+    /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g,
+  )) {
+    const raw = match[0].replaceAll(' ', '');
+    const length = lengths[raw.slice(0, 2)];
+    if (!length || raw.length < length) continue;
+    const candidate = raw.slice(0, length);
+    let remainder = 0;
+    for (const c of candidate.slice(4) + candidate.slice(0, 4)) {
+      for (const digit of /[A-Z]/.test(c) ? String(c.charCodeAt(0) - 55) : c) {
+        remainder = (remainder * 10 + Number(digit)) % 97;
+      }
+    }
+    if (remainder === 1) return candidate;
+  }
+}
+
 function singleInvoiceFields(text: string): Fields {
   const money = (value: string) => {
     const decimal = Math.max(value.lastIndexOf(','), value.lastIndexOf('.'));
@@ -12,7 +59,7 @@ function singleInvoiceFields(text: string): Fields {
   const moneyToken = String.raw`(?:\d{1,3}(?:[.,]\d{3}){1,4}|\d{1,14})[,.]\d{2}`;
   const amountPattern = new RegExp(`\\b${moneyToken}\\b`, 'g');
   const billHeading =
-    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due/i;
+    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)(?:summe|total)(?=\s|:|$)/i;
   function excludedAmountLine(line: string) {
     const gross =
       /brutto|gross|grand\s+total|amount\s+due|total\s+due|zahlbetrag|endbetrag|(?:inkl\.?|incl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.test(
@@ -64,6 +111,34 @@ function singleInvoiceFields(text: string): Fields {
     }
   }
   if (!totals.length) {
+    // Till receipts distinguish the actual total from cash tendered/change.
+    // A readable VAT table supplies an independent gross = net + VAT check.
+    for (const [index, line] of tableLines.entries()) {
+      if (!/brutto\s+netto\W+steuer/i.test(line)) continue;
+      const grossRows: number[] = [];
+      for (const row of tableLines.slice(index + 1, index + 5)) {
+        if (!/\d[,.]\d{2}\s*%/.test(row)) continue;
+        const values = [
+          ...row.replace(/\d{1,2}[,.]\d{2}\s*%/g, '').matchAll(amountPattern),
+        ].map(m => money(m[0]));
+        const [gross, net, tax] = values.slice(-3);
+        if (
+          values.length >= 3 &&
+          gross > 0 &&
+          Math.abs(gross - net - tax) <= 1
+        ) {
+          grossRows.push(gross);
+        }
+      }
+      if (grossRows.length) {
+        totals.push(grossRows.reduce((sum, n) => sum + n, 0));
+      }
+    }
+  }
+  if (
+    !totals.length &&
+    !/r[üu]ck\s*ge\s*ld|gegeben\s*(?:eur|bar)|bar\s*gegeben/i.test(text)
+  ) {
     const eligible = tableLines
       .filter(line => !excludedAmountLine(line))
       .join('\n');
@@ -96,7 +171,10 @@ function singleInvoiceFields(text: string): Fields {
     text.match(
       /(?:rechnungsdatum|lieferdatum|invoice\s+date|date\s+of\s+invoice)[\s\S]{0,180}/i,
     )?.[0] || text;
-  const numeric = labelled.match(/\b(\d{1,2})\.(\d{1,2})\.(20\d{2})\b/);
+  const numeric = labelled.match(/\b(\d{1,2})[./](\d{1,2})[./](20\d{2})\b/);
+  const shortDate = labelled.match(
+    /(?:datum|date)\s*:?\s*(\d{1,2})[.,/](\d{1,2})[.,/](\d{2})\b/i,
+  );
   const iso = labelled.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   const named = labelled.match(
     new RegExp(
@@ -106,7 +184,10 @@ function singleInvoiceFields(text: string): Fields {
   );
   let date = numeric
     ? `${numeric[3]}-${numeric[2].padStart(2, '0')}-${numeric[1].padStart(2, '0')}`
-    : iso?.[0];
+    : iso?.[0] ||
+      (shortDate
+        ? `20${shortDate[3]}-${shortDate[2].padStart(2, '0')}-${shortDate[1].padStart(2, '0')}`
+        : undefined);
   if (named) {
     date = `${named[3]}-${String(months.findIndex(month => new RegExp(`^(?:${month})$`, 'i').test(named[2])) + 1).padStart(2, '0')}-${named[1].padStart(2, '0')}`;
   }
@@ -174,11 +255,50 @@ function singleInvoiceFields(text: string): Fields {
   const invoice = text.match(
     /(?:Rechnungsnummer|Rechnung(?:s?-?Nr\.?)|Invoice\s*(?:number|no\.?|#))\s*[:#]?\s*([\w/-]+)/i,
   )?.[1];
-  const iban = text
-    .match(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/)?.[0]
-    .replaceAll(' ', '');
+  const iban = recognizedIBAN(text);
+  const depositLines = tableLines.filter(
+    line =>
+      /pfand|leergut/i.test(line) &&
+      !/r[üu]ck|retour|gutschrift/i.test(line) &&
+      [...line.matchAll(amountPattern)].length > 0,
+  );
+  let depositUncertain = false;
+  const depositAmounts = depositLines.flatMap(line => {
+    const matches = [...line.matchAll(amountPattern)];
+    const last = matches.at(-1);
+    if (!last || /[-−]\s*(?:€|EUR)?\s*$/.test(line.slice(0, last.index))) {
+      return [];
+    }
+    const quantity = line.match(/(\d{1,5})\s*[x*#&+]\s*(\d{1,4}[,.]\d{2})/i);
+    if (
+      quantity &&
+      (matches.length < 2 ||
+        Number(quantity[1]) * money(quantity[2]) !== money(last[0]))
+    ) {
+      depositUncertain = true;
+      return [];
+    }
+    if (matches.length === 1 && /pfandart|\d+\s*[x*#&+]/i.test(line)) {
+      depositUncertain = true;
+      return [];
+    }
+    return [money(last[0])];
+  });
+  const depositTotalLine = depositLines.find(line =>
+    /pfand\s*(?:gesamt|summe)|(?:gesamt|summe)\s*pfand/i.test(line),
+  );
+  const depositCents = depositTotalLine
+    ? money([...depositTotalLine.matchAll(amountPattern)].at(-1)?.[0] || '0,00')
+    : depositAmounts.reduce((sum, n) => sum + n, 0);
+  const amountCents = totals.length ? Math.max(...totals) : undefined;
   return {
-    ...(totals.length ? { amountCents: Math.max(...totals) } : {}),
+    ...(amountCents !== undefined ? { amountCents } : {}),
+    ...(!depositUncertain &&
+    depositCents > 0 &&
+    amountCents !== undefined &&
+    depositCents <= amountCents
+      ? { depositCents }
+      : {}),
     ...(date ? { date } : {}),
     ...(invoice ? { invoice } : {}),
     ...(iban ? { iban } : {}),

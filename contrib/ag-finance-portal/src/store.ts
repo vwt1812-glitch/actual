@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import type { BankFile } from './bank-files.ts';
+import { depositRegister } from './deposits.ts';
 import {
   candidates,
   cents,
@@ -360,6 +361,7 @@ export function createStore(
           throw new Error('Beleg wird gerade erkannt. Bitte später speichern.');
         }
         const assignment = item.assignment ?? old.assignment;
+        deposits.protectDocument(old.id, fields, assignment);
         if (assignment) {
           const tag = config.costTags.find(t => t.tag === assignment.costTag);
           if (item.assignment && tag?.selectable === false) {
@@ -452,6 +454,7 @@ export function createStore(
     return atomic(() => {
       for (const t of rows) {
         expenses.protect(t);
+        deposits.protect(t);
         const grant = db
           .prepare('SELECT period FROM grant_payments WHERE transaction_id=?')
           .get(t.id);
@@ -799,6 +802,8 @@ export function createStore(
         .map(row => ({ ...document(row), deletedAt: String(row.deletedAt) })),
       transactions: displayTransactions(txs),
       directExpenses,
+      depositClaims: deposits.claims(),
+      depositRefunds: deposits.list(),
       expenseBases: expenses.bases(),
       links: allLinks,
       users: users().filter(row => row.role !== 'calendar'),
@@ -920,12 +925,25 @@ export function createStore(
         }
       }
     }
+    const refunded = deposits
+      .list()
+      .flatMap(r => r.parts.flatMap(p => p.portions))
+      .filter(p => p.year === year);
+    const refundedCents = refunded.reduce((sum, p) => sum + p.amountCents, 0);
+    for (const p of refunded) {
+      const status = config.costTags.find(t => t.tag === p.costTag)?.status;
+      if (status === 'eligible') eligibleAssignedCents -= p.amountCents;
+      if (status === 'ineligible') ineligibleAssignedCents -= p.amountCents;
+    }
     return {
-      outgoingCents,
+      outgoingCents: outgoingCents - refundedCents,
       eligibleAssignedCents,
       ineligibleAssignedCents,
       needsReviewCents:
-        outgoingCents - eligibleAssignedCents - ineligibleAssignedCents,
+        outgoingCents -
+        refundedCents -
+        eligibleAssignedCents -
+        ineligibleAssignedCents,
     };
   }
   function feeAllocation(transaction: Transaction, coveredCents = 0) {
@@ -967,6 +985,15 @@ export function createStore(
             document.fundAllocations || {},
           )) {
             totals.set(fund, (totals.get(fund) || 0) + amount);
+          }
+        }
+      }
+    }
+    for (const refund of deposits.list()) {
+      for (const part of refund.parts) {
+        for (const p of part.portions) {
+          if (p.year === year) {
+            totals.set(p.fund, (totals.get(p.fund) || 0) - p.amountCents);
           }
         }
       }
@@ -1061,6 +1088,14 @@ export function createStore(
       if ('period' in input) {
         if (
           input.period !== null &&
+          deposits.list().some(r => r.transactionId === transactionId)
+        ) {
+          throw new Error(
+            'Pfandrückzahlung kann nicht zugleich Stadtzuschuss sein',
+          );
+        }
+        if (
+          input.period !== null &&
           (typeof input.period !== 'string' || transaction.amountCents <= 0)
         ) {
           throw new Error('Zuordnung des Zuschusses prüfen');
@@ -1094,6 +1129,7 @@ export function createStore(
         transaction.amountCents < 0 &&
         config.bankFees
       ) {
+        deposits.protectPayment(transactionId);
         if (
           expenses.get(transactionId) ||
           repayments().some(row => row.transactionId === transactionId)
@@ -1111,6 +1147,7 @@ export function createStore(
   }
   function moveFinancialRules(previousId: string, nextId: string) {
     expenses.move(previousId, nextId);
+    deposits.move(previousId, nextId);
     for (const table of ['grant_payments', 'fee_overrides', 'repayments']) {
       const previous = db
         .prepare(`SELECT * FROM ${table} WHERE transaction_id=?`)
@@ -1215,6 +1252,7 @@ export function createStore(
         fees: finance.fees,
         repayments: repayments(),
         directExpenses: expenses.list(),
+        depositRefunds: deposits.list(),
       },
       year,
       options.now?.() || new Date(),
@@ -1353,6 +1391,7 @@ export function createStore(
         if (doc.version !== item.version) {
           throw new Error('Konflikt: Beleg neu laden');
         }
+        deposits.protectDocument(doc.id);
         if (doc.published) {
           throw new Error(
             'Zuordnung: Bereits veröffentlichte Belege in Actual korrigieren',
@@ -1456,6 +1495,18 @@ export function createStore(
       audit(actor.id, 'year.repayment', transactionId, { year, parts });
     });
   }
+  const deposits = depositRegister(
+    {
+      db,
+      atomic,
+      audit,
+      documents: () => documents(false),
+      transactions,
+      links,
+      isFee: tx => !!feeAllocation(tx),
+    },
+    config,
+  );
   const expenses = expenseRegister(
     {
       db,
@@ -1478,6 +1529,10 @@ export function createStore(
     addExpenseBasis: expenses.addBasis,
     assignDirectExpense: expenses.assign,
     assignPendingExpense: expenses.assignPending,
+    depositClaims: deposits.claims,
+    depositRefunds: deposits.list,
+    recordDepositRefund: deposits.record,
+    removeDepositRefund: deposits.remove,
     removeDirectExpense: expenses.remove,
     atomic,
     audit,

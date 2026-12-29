@@ -136,7 +136,9 @@ export function VirtualAccounts({ state }: { state: State }) {
                   {account.entries.map((entry, index) => (
                     <li key={`${entry.transactionId || 'open'}-${index}`}>
                       <strong>
-                        {entry.type === 'reservation' ? (
+                        {entry.type === 'deposit-refund' ? (
+                          <Trans>Pfand zurückgezahlt</Trans>
+                        ) : entry.type === 'reservation' ? (
                           <Trans>Reserviert</Trans>
                         ) : entry.type === 'direct-expense' ? (
                           <Trans>

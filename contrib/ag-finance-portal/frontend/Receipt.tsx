@@ -179,6 +179,32 @@ export function Receipt({
               }
             />
           </label>
+          <label>
+            <Trans>Enthaltenes Pfand in Cent</Trans>
+            <input
+              type="number"
+              min="0"
+              max={fields.amountCents}
+              step="1"
+              disabled={!editable}
+              value={fields.depositCents ?? ''}
+              onChange={event =>
+                setFields({
+                  ...fields,
+                  depositCents:
+                    event.target.value === ''
+                      ? undefined
+                      : Number(event.target.value),
+                })
+              }
+            />
+            <small>
+              <Trans>
+                Teil des Rechnungsbetrags. OCR-Vorschlag prüfen; Rückzahlungen
+                unter Konten erfassen.
+              </Trans>
+            </small>
+          </label>
           {(['payee', 'date', 'invoice', 'iban'] as const).map(key => (
             <label key={key}>
               {

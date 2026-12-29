@@ -20,6 +20,7 @@ export type User = {
 };
 export type Fields = {
   amountCents?: number;
+  depositCents?: number;
   payee?: string;
   date?: string;
   invoice?: string;
@@ -467,6 +468,18 @@ export function validateFields(input: Fields): Fields {
       throw new Error('Betrag muss positiv sein');
     }
     result.amountCents = input.amountCents;
+  }
+  if (input.depositCents !== undefined) {
+    if (
+      cents(input.depositCents) < 0 ||
+      input.amountCents === undefined ||
+      input.depositCents > input.amountCents
+    ) {
+      throw new Error(
+        'Pfand muss zwischen null und dem Rechnungsbetrag liegen',
+      );
+    }
+    result.depositCents = input.depositCents;
   }
   for (const key of ['payee', 'date', 'invoice', 'iban'] as const) {
     if (input[key] !== undefined) {

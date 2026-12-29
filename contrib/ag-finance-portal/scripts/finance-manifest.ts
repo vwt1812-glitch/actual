@@ -56,7 +56,7 @@ manifest.bankOpening = {
     .digest('hex'),
 };
 // These status rows contain financial allocations, not operational metadata.
-for (const prefix of ['direct-expense', 'expense-basis']) {
+for (const prefix of ['direct-expense', 'expense-basis', 'deposit-refund']) {
   const rows = db
     .prepare('SELECT key,value FROM status WHERE key LIKE ? ORDER BY key')
     .all(`${prefix}:%`);

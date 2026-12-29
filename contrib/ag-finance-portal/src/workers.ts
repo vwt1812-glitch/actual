@@ -6,6 +6,7 @@ import { withActual } from './api-session.ts';
 import { extractFields, validateFields } from './domain.ts';
 import type { Config, Transaction } from './domain.ts';
 import { executeOCR } from './ocr-process.ts';
+import { jpegPhotoPDF } from './photo-ocr.ts';
 import type { Store } from './store.ts';
 export async function extractLocal(
   data: Buffer,
@@ -83,9 +84,63 @@ export async function extractLocal(
       }
       return results.join('\f');
     }
-    return (
-      await executeOCR('tesseract', [source, 'stdout', '-l', 'deu+eng'], signal)
-    ).stdout;
+    let image = source;
+    if (mime === 'image/jpeg') {
+      const wrapped = join(directory, 'oriented.pdf');
+      await writeFile(wrapped, jpegPhotoPDF(data), { mode: 0o600 });
+      await executeOCR(
+        'pdftocairo',
+        [
+          '-singlefile',
+          '-scale-to',
+          '2800',
+          '-png',
+          wrapped,
+          join(directory, 'oriented'),
+        ],
+        signal,
+      );
+      image = join(directory, 'oriented.png');
+    }
+    const first = (
+      await executeOCR(
+        'tesseract',
+        [
+          image,
+          'stdout',
+          '-l',
+          'deu+eng',
+          '--psm',
+          '3',
+          '-c',
+          'preserve_interword_spaces=1',
+        ],
+        signal,
+      )
+    ).stdout.slice(0, 100000);
+    if (extractFields(first).amountCents) return first;
+    const fallback = (
+      await executeOCR(
+        'tesseract',
+        [
+          image,
+          'stdout',
+          '-l',
+          'deu+eng',
+          '--psm',
+          '6',
+          '-c',
+          'preserve_interword_spaces=1',
+          '-c',
+          'thresholding_method=2',
+        ],
+        signal,
+      )
+    ).stdout.slice(0, 100000);
+    return extractFields(fallback).amountCents ||
+      fallback.trim().length > first.trim().length
+      ? fallback
+      : first;
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

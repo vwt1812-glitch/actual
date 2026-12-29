@@ -1,5 +1,13 @@
 # Entwicklungsprotokoll · 2. Dezember 2026
 
+## Fotoerkennung und Pfandrückzahlungen · 29.12.2026
+
+Ursachen anhand gezielt nur lesend kopierter privater Handyfotos lokal bestätigt: EXIF-Drehrichtung wurde ignoriert, Seiteneinteilung ließ Betragsspalten aus. Begrenztes JPEG-Headerlesen, korrekte Dreh-/Spiegelmatrizen und lokales Cairo-Rendering ergänzen den bestehenden OCR-Pfad. Tesseract erhält bei fehlendem Betrag einen zweiten begrenzten Lesemodus mit adaptivem Schwellwert. Keine neue Abhängigkeit, kein externer Belegversand, keine Lockerung von Sicherheitsgrenzen und keine Änderung der Originalbilder. Kassenbons unterscheiden Rechnungssumme von gegebenem Bargeld; Pfandvorschläge bleiben bei unvollständigen Zeilen offen. Datums- und IBAN-Erkennung verbessert.
+
+Pfandfeld, persönliche/administrative Zuordnung tatsächlicher Zahlungseingänge zu einem oder mehreren Belegen, Teilrückzahlungen, Rücknahme, Doppel-/Überzahlungsschutz und Audit ergänzt. Virtuelle Konten und Kategorien zeigen Nettokosten nach tatsächlicher Rückzahlung; Bankkontostand und Originalrechnung bleiben erhalten. Die Gutschrift folgt dem ursprünglichen Budgetjahr und den ursprünglichen Gemeinschaftsanteilen. Jahresbericht enthält offene Ansprüche, Rückzahlungen und Originale auch über Jahresgrenzen. Gemeinsame Leseeinsicht erhalten; Kalenderkonten bleiben ausgeschlossen. Bedienung und Grenzen in [PHOTO_OCR_AND_DEPOSITS.md](PHOTO_OCR_AND_DEPOSITS.md).
+
+142 lokale Tests, Portal-Build, Linter und Hauptprojekt-Typprüfung bestanden. Browserablauf prüft Sammelrückzahlung, exakte Summe, Budgetkorrektur, Aufheben und 320/390/1280 Pixel. Native lokale PDF-/Bildprüfung einschließlich seitlich gespeichertem JPEG mit EXIF-Drehung erfolgreich. Private Fotos, Texte, IDs und spätere individuelle Korrekturpläne bleiben aus Git ausgeschlossen. Bereitstellung und bewahrte Bestandsdaten werden nach erfolgreichem Abschluss gesondert dokumentiert.
+
 ## Vorläufige Admin-Budgetzuordnung und verfügbare Jahresmittel · 29.12.2026
 
 Eigener Adminweg für gebuchte Auszahlungen mit noch ausstehender Rechnung ergänzt: Verantwortliche Person und Budget, sofortige Belastung im Buchungsjahr, offene Kostenart und fehlender Nachweis, Audit und kontrolliertes Aufheben. Bestehende Belege, Personalzuordnungen, Gebühren und Rückzahlungen sind gegen Doppelbelastung gesperrt. Spätere vollständige Einzel-/Sammelbelege desselben Budgets ersetzen die vorläufige Zuordnung transaktional. Fehlerhafte oder veraltete Auswahl lässt den ursprünglichen Stand erhalten. Keine automatische Förderfreigabe. Die optimistische Umsatzprüfung ignoriert ausschließlich den vorübergehenden Anzeigerang aus der Sortierkorrektur; tatsächliche Änderungen bleiben Konflikte.

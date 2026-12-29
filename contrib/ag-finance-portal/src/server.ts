@@ -323,6 +323,24 @@ export function portalServer(
         });
         return;
       }
+      if (path === '/api/deposit-refunds' && req.method === 'POST') {
+        json(
+          res,
+          store.recordDepositRefund(
+            actor,
+            JSON.parse((await body(req, 16384)).toString()),
+          ),
+        );
+        return;
+      }
+      if (path === '/api/deposit-refunds/remove' && req.method === 'POST') {
+        store.removeDepositRefund(
+          actor,
+          JSON.parse((await body(req, 4096)).toString()),
+        );
+        json(res, { ok: true });
+        return;
+      }
       if (path === '/api/expense-bases' && req.method === 'POST') {
         json(
           res,

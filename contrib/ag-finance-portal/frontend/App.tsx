@@ -14,6 +14,7 @@ import { BatchPayment } from './BatchPayment.tsx';
 import { CalendarPortal } from './CalendarPortal.tsx';
 import { CalendarUsers } from './CalendarUsers.tsx';
 import { CostNote, CostOptions } from './CostOptions.tsx';
+import { Deposits } from './Deposits.tsx';
 import { DirectExpense } from './DirectExpense.tsx';
 import { DocumentCorrections, ReceiptTrash } from './DocumentCorrections.tsx';
 import { Financing } from './Financing.tsx';
@@ -508,6 +509,7 @@ export function App() {
           <>
             <BankAccount state={state} busy={busy} run={run} />
             <VirtualAccounts state={state} />
+            <Deposits state={state} busy={busy} run={run} />
             <details className="panel-details">
               <summary>
                 <Trans>Zuschüsse und Bankgebühren verwalten</Trans>
@@ -947,7 +949,11 @@ export function App() {
                               'Ohne Rechnung zugeordnet · Nachweisprüfung offen',
                             )
                           : transaction.amountCents >= 0
-                            ? t('Einnahme')
+                            ? state.depositRefunds.some(
+                                r => r.transactionId === transaction.id,
+                              )
+                              ? t('Pfandrückzahlung zugeordnet')
+                              : t('Einnahme')
                             : state.missing.includes(transaction.id)
                               ? t('Beleg fehlt')
                               : t('Beleg verknüpft')}
