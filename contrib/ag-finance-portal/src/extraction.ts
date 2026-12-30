@@ -59,9 +59,9 @@ function singleInvoiceFields(text: string): Fields {
   const moneyToken = String.raw`(?:\d{1,3}(?:[.,]\d{3}){1,4}|\d{1,14})[,.]\d{2}`;
   const amountPattern = new RegExp(`\\b${moneyToken}\\b`, 'g');
   const billHeading =
-    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)(?:summe|total|brutto)(?=\s|:|$)/i;
+    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)(?:summe|total|brutto(?!\s+(?:netto|net|steuer|mwst)\b))(?=\s|:|$)/i;
   const payableHeading =
-    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)brutto(?=\s|:|$)/i;
+    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)brutto(?!\s+(?:netto|net|steuer|mwst)\b)(?=\s|:|$)/i;
   function excludedAmountLine(line: string) {
     const gross =
       /brutto|gross|grand\s+total|amount\s+due|total\s+due|zahlbetrag|endbetrag|(?:inkl\.?|incl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.test(
