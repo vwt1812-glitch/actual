@@ -80,7 +80,9 @@ function singleInvoiceFields(text: string): Fields {
       /ust|mwst|vat|tax/i.test(line);
     return (
       (net && !gross && !mixedColumns) ||
-      (/^\s*(?:ust\.?|mwst\.?|mehrwertsteuer|vat|tax)(?:\s|[.:])/i.test(line) &&
+      (/^\s*(?:ausgangssteuer|umsatzsteuer|steuerbetrag|ust\.?|mwst\.?|mehrwertsteuer|vat|tax)(?:\s|[.:])/i.test(
+        line,
+      ) &&
         !gross)
     );
   }
