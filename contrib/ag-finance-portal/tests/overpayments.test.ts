@@ -11,6 +11,20 @@ import { createStore } from '../src/store.ts';
 const config = JSON.parse(
   readFileSync(new URL('../config.example.json', import.meta.url), 'utf8'),
 ) as Config;
+void test('a bare Brutto heading wins over Nettogesamtbetrag on a multi-page supplier invoice', () => {
+  assert.equal(
+    extractFields(
+      'Rechnung: EXAMPLE\nPage: 6/6\nPreise: Netto 71.420,17 EUR / 1000 ST 71,42 EUR\nSumme Position EUR 195,46 EUR\nNettogesamtbetrag EUR 195,46 EUR\nAusgangssteuer 19,00 % 37,14 EUR\nBrutto EUR 232,60 EUR',
+    ).amountCents,
+    23260,
+  );
+  assert.equal(
+    extractFields(
+      'Nettogesamtbetrag EUR 195,46 EUR\nAusgangssteuer 19,00 % 37,14 EUR',
+    ).amountCents,
+    undefined,
+  );
+});
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'ag-overpaid-'));
   const store = createStore(join(dir, 'db.sqlite'), config);
