@@ -57,18 +57,18 @@ function singleInvoiceFields(text: string): Fields {
   };
   // Keep the search bounded even for long, malformed OCR digit runs.
   const moneyToken = String.raw`(?:\d{1,3}(?:[.,]\d{3}){1,4}|\d{1,14})[,.]\d{2}`;
-  const amountPattern = new RegExp(`\\b${moneyToken}\\b`, 'g');
+  const amountPattern = new RegExp(`(?:\\b|(?<=\\bEUR))${moneyToken}\\b`, 'gi');
   const billHeading =
-    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)(?:summe|total|brutto(?!\s+(?:netto|net|steuer|mwst)\b))(?=\s|:|$)/i;
+    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|invoice\s+total|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)(?:summe|total|brutto(?!\s+(?:netto|net|steuer|mwst)\b))(?=\s|:|$)/i;
   const payableHeading =
-    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)brutto(?!\s+(?:netto|net|steuer|mwst)\b)(?=\s|:|$)/i;
+    /zahlbetrag|rechnungsbetrag|rg\.?-?betrag|gesamtbetrag|gesamtsumme|endbetrag|gesamtpreis|bruttobetrag|invoice\s+total|grand\s+total|amount\s+due|total\s+due|zu\s+zahlen|(?:^|\s)brutto(?!\s+(?:netto|net|steuer|mwst)\b)(?=\s|:|$)/i;
   function excludedAmountLine(line: string) {
     const gross =
-      /brutto|gross|grand\s+total|amount\s+due|total\s+due|zahlbetrag|endbetrag|(?:inkl\.?|incl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.test(
+      /brutto|gross|invoice\s+total|grand\s+total|amount\s+due|total\s+due|zahlbetrag|endbetrag|(?:inkl\.?|incl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.test(
         line,
       );
     const netMarker =
-      /\b(?:netto|net|subtotal)\b|gesamt[-\s]*netto|netto[-\s]*(?:gesamtbetrag|gesamtsumme|betrag|summe)|zwischensumme|(?:ohne|exkl\.?|excl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.exec(
+      /\b(?:netto|net|sub[-\s]*total)\b|gesamt[-\s]*netto|netto[-\s]*(?:gesamtbetrag|gesamtsumme|betrag|summe)|zwischensumme|(?:ohne|exkl\.?|excl\.?)\s*(?:ust\.?|mwst\.?|vat|tax)/i.exec(
         line,
       );
     const net = !!netMarker;
@@ -94,6 +94,7 @@ function singleInvoiceFields(text: string): Fields {
       (billHeading.test(line) || /(?:^|\s)gesamt\s*[:\s]/i.test(line)) &&
       (!excludedAmountLine(line) ||
         (![...line.matchAll(amountPattern)].length &&
+          (!/\bsub[-\s]*total\b/i.test(line) || payableHeading.test(line)) &&
           billHeading.test(line))) &&
       !/ust\.?\s*gesamt|vat\s*total/i.test(line)
     ) {
